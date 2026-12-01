@@ -85,10 +85,10 @@ function render() {
   // 盾（左手）
   const sh = DA.SHIELDS[state.shield];
   const pct = v => Math.round(v * 100) + '%';
-  $('shieldSel').innerHTML = `<div class="glabel">盾（左手）</div><div class="seg">${Object.keys(DA.SHIELDS).map(k =>
+  $('shieldSel').innerHTML = `<div class="glabel">シールド（左手首）</div><div class="seg">${Object.keys(DA.SHIELDS).map(k =>
     `<button class="${state.shield === k ? 'on' : ''}" data-shield="${k}">${DA.SHIELDS[k].name}</button>`).join('')}</div>
     <div class="sdesc">${sh.desc}</div>` + (state.shield === 'none' ? '' :
-    `<div class="nums">正面の弾 ${pct(sh.bullet)}カット ・ 剣のガード +${pct(sh.add)} ・ パリィ受付 ${sh.parry.toFixed(2)}秒 ・ 移動 ${pct(sh.move)}<br>剣：右クリックで盾ごとガード ／ 銃：<kbd>V</kbd> で構える（その間は撃てない）</div>`);
+    `<div class="nums">正面の弾 ${pct(sh.bullet)}カット ・ 剣のガード +${pct(sh.add)} ・ パリィ受付 ${sh.parry.toFixed(2)}秒 ・ 移動 ${pct(sh.move)}<br>剣：右クリックでシールドごとガード ／ 銃：<kbd>V</kbd> で張る（その間は撃てない）</div>`);
   $('parts').innerHTML = DA.PARTS[s.kind].map(g =>
     `<div class="prow"><span>${g.label}</span><div class="seg">${g.options.map(o =>
       `<button class="${cfg.parts[g.key] === o.id ? 'on' : ''}" data-part="${g.key}" data-opt="${o.id}">${o.name}</button>`).join('')}</div></div>`).join('') +

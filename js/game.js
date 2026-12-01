@@ -91,7 +91,7 @@ const sfx = {
   death() { tone(300, 0.6, 'sawtooth', 0.12, 0.25); },
   dash(v) { noise(0.3, 0.3 * v, 900); tone(220, 0.25, 'sawtooth', 0.06 * v, 2.2); },
   leap(v) { noise(0.25, 0.22 * v, 700); tone(160, 0.25, 'triangle', 0.08 * v, 2.5); },
-  shieldHit(v) { tone(380, 0.18, 'square', 0.08 * v, 0.7); noise(0.08, 0.2 * v, 900); },
+  shieldHit(v) { tone(1200, 0.16, 'sine', 0.08 * v, 0.55); noise(0.06, 0.12 * v, 4000); },
   wave(v) { noise(0.35, 0.22 * v, 3000); tone(600, 0.3, 'triangle', 0.06 * v, 0.5); },
   skillReady() { tone(880, 0.06, 'triangle', 0.05); },
 };
@@ -204,9 +204,10 @@ function makeFighterView(f) {
   f.view = { mesh, weapons: f.weapons.map(w => DA.buildWeaponMesh(w)), tag: null, flash: 0 };
   f.view.weapons.forEach(wm => { wm.rotation.x = -Math.PI / 2; wm.visible = false; mesh.userData.armR.userData.hand.add(wm); });
   if (f.shield) {
-    const sm = DA.buildShieldMesh(f.shieldType, f.weapons[0].color);
+    const sm = DA.buildShieldMesh(f.shieldType, f.color);
     sm.rotation.x = -Math.PI / 2; // 腕の向きに合わせる
-    sm.position.y = 0.1;
+    sm.position.y = 0.05;
+    f.view.shieldK = 0; f.view.shieldFlash = 0;
     mesh.userData.armL.userData.hand.add(sm);
     f.view.shield = sm;
   }
@@ -263,6 +264,9 @@ function poseFighter(f, dt) {
     armL.rotation.x = 0.4;
   }
   if (f.shield) {
+    v.shieldK = lerp(v.shieldK, f.guard ? 1 : 0, Math.min(1, dt * 14));
+    v.shieldFlash = Math.max(0, v.shieldFlash - dt * 4);
+    v.shield.userData.set(v.shieldK, v.shieldFlash);
     if (f.guard) armL.rotation.set(Math.PI / 2 + f.pitch * 0.5, 0.35, 0); // 盾を正面に
     else if (w.kind !== 'gun') armL.rotation.set(0.5, 0, -0.15);
   }
@@ -287,8 +291,8 @@ function buildViewModels() {
   viewModels.forEach(m => viewRoot.remove(m));
   if (shieldVM) { viewRoot.remove(shieldVM); shieldVM = null; }
   if (player.shield) {
-    shieldVM = DA.buildShieldMesh(player.shieldType, player.weapons[0].color);
-    shieldVM.traverse(o => { if (o.isMesh) { o.castShadow = false; o.material = o.material.clone(); o.material.transparent = true; } });
+    shieldVM = DA.buildShieldMesh(player.shieldType, player.color, true);
+    shieldVM.traverse(o => { if (o.isMesh) o.castShadow = false; });
     viewRoot.add(shieldVM);
   }
   viewModels = player.weapons.map(w => {
@@ -353,18 +357,16 @@ function poseViewModel(dt) {
   m.position.set(px + swayX, py + bob - sw * 0.4, pz);
   m.rotation.set(rx + swayY, ry, rz);
 
-  // 盾：構えると左前に出る。大盾は向こうが透けて見えるように半透明
+  // エネルギーシールド：ふだんは左下に手首の装置だけ。構えると前にフィールドが広がる
   if (shieldVM) {
     const tower = player.shieldType === 'tower';
-    const g = f.guard ? 1 : 0;
-    shieldVM.userData.k = lerp(shieldVM.userData.k || 0, g, Math.min(1, dt * 16));
-    const k = shieldVM.userData.k;
+    const k = shieldVM.userData.k = lerp(shieldVM.userData.k || 0, f.guard ? 1 : 0, Math.min(1, dt * 16));
+    player.view.shieldFlash = Math.max(0, (player.view.shieldFlash || 0) - dt * 4);
     shieldVM.visible = f.alive && !(f.aiming && w.zoom >= 3);
-    if (tower) shieldVM.position.set(lerp(-0.66, -0.22, k), lerp(-1.0, -0.3, k), lerp(-0.6, -0.62, k));
-    else shieldVM.position.set(lerp(-0.46, -0.14, k), lerp(-0.6, -0.12, k), lerp(-0.5, -0.45, k));
-    shieldVM.rotation.set(lerp(0.3, 0, k), lerp(0.5, 0.15, k), 0);
-    const op = tower ? lerp(1, 0.45, k) : 1;
-    shieldVM.traverse(o => { if (o.isMesh) o.material.opacity = op; });
+    if (tower) shieldVM.position.set(lerp(-0.34, -0.3, k), lerp(-0.4, -0.35, k), lerp(-0.42, -0.5, k));
+    else shieldVM.position.set(lerp(-0.34, -0.16, k), lerp(-0.4, -0.16, k), lerp(-0.42, -0.36, k));
+    shieldVM.rotation.set(0, lerp(0.4, tower ? 0 : 0.2, k), 0);
+    shieldVM.userData.set(k, player.view.shieldFlash);
   }
 
   // 銃口の光
@@ -473,7 +475,7 @@ function damage(t, amount, attacker, opts) {
       }
       amount *= 1 - t.guardReduce(opts.melee ? 'melee' : opts.wave ? 'wave' : 'bullet');
       burst(point, 0xffe9a8, 8, 5);
-      if (t.shield) sfx.shieldHit(volAt(t.pos)); else sfx.clash(volAt(t.pos));
+      if (t.shield) { sfx.shieldHit(volAt(t.pos)); if (t.view) t.view.shieldFlash = 1; } else sfx.clash(volAt(t.pos));
       t.vel.x -= dx / dl * 2; t.vel.z -= dz / dl * 2;
     }
   }
@@ -583,7 +585,7 @@ function updateHud() {
   ui.weapon.textContent = w.name;
   if (w.kind === 'gun') {
     ui.ammo.textContent = f.ammo[f.slot]; ui.ammoMax.textContent = '/ ' + w.mag;
-    ui.ammoHint.textContent = f.guard ? '盾を構えている（撃てない）' : f.reloadT > 0 ? 'リロード中…' : '右クリック：構える ・ R：リロード' + (f.shield ? ' ・ V：盾' : '');
+    ui.ammoHint.textContent = f.guard ? 'シールド展開中（撃てない）' : f.reloadT > 0 ? 'リロード中…' : '右クリック：構える ・ R：リロード' + (f.shield ? ' ・ V：シールド' : '');
   } else {
     ui.ammo.textContent = '⚔'; ui.ammoMax.textContent = '';
     ui.ammoHint.textContent = f.guard ? (f.parrying ? 'パリィ受付中！' : 'ガード中') : '右クリック：ガード（出した瞬間はパリィ）';

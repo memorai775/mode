@@ -141,28 +141,75 @@ function buildSword(s) {
   return g;
 }
 
-// 盾：原点が持ち手、表面が -Z を向く
-function buildShieldMesh(type, color) {
-  const g = new THREE.Group();
-  const face = metal(0x4a4e55, 0.4, 0.55), rimMat = metal(0x2a2c30, 0.5, 0.4), accent = glowMat(color);
-  if (type === 'buckler') {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 28), face);
-    disc.rotation.x = Math.PI / 2; disc.position.z = -0.06;
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.025, 8, 28), rimMat);
-    rim.position.z = -0.06;
-    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.08, 14, 10), accent);
-    boss.scale.z = 0.6; boss.position.z = -0.09;
-    g.add(disc, rim, boss);
-  } else if (type === 'tower') {
-    g.add(box(0.62, 1.0, 0.05, face, 0, 0.12, -0.07));
-    g.add(box(0.66, 0.05, 0.07, rimMat, 0, 0.62, -0.07));
-    g.add(box(0.66, 0.05, 0.07, rimMat, 0, -0.38, -0.07));
-    g.add(box(0.05, 1.0, 0.07, rimMat, -0.33, 0.12, -0.07));
-    g.add(box(0.05, 1.0, 0.07, rimMat, 0.33, 0.12, -0.07));
-    g.add(box(0.06, 0.8, 0.02, accent, 0, 0.1, -0.1));          // 縦の帯
-    g.add(box(0.3, 0.03, 0.02, new THREE.MeshBasicMaterial({ color: 0x0b0c0d }), 0, 0.5, -0.1)); // のぞき窓
+// エネルギーシールド：手首の発生装置と、ガード中だけ現れる半透明の六角形フィールド
+// 原点が手首、フィールドは -Z 側に出る。userData.set(k, flash) で出具合（0〜1）と被弾の光を指定する
+let hexTex = null;
+function hexTexture() {
+  if (hexTex) return hexTex;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = 'rgba(255,255,255,0.75)'; x.lineWidth = 2;
+  const r = 16, w = r * Math.sqrt(3);
+  for (let row = -1; row < 12; row++) for (let col = -1; col < 10; col++) {
+    const cx = col * w + (row % 2 ? w / 2 : 0), cy = row * r * 1.5;
+    x.beginPath();
+    for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    x.closePath(); x.stroke();
   }
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  // ふちを明るく
+  const grd = x.createLinearGradient(0, 0, 0, 256);
+  x.lineWidth = 10; x.strokeStyle = 'rgba(255,255,255,0.95)'; x.strokeRect(0, 0, 256, 256);
+  hexTex = new THREE.CanvasTexture(c);
+  hexTex.wrapS = hexTex.wrapT = THREE.RepeatWrapping;
+  return hexTex;
+}
+
+function buildShieldMesh(type, color, firstPerson) {
+  const fade = firstPerson ? 0.35 : 1; // 一人称では向こうが見えるよう薄く
+  const g = new THREE.Group();
+  const energy = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35);
+  // 手首の発生装置
+  const dev = new THREE.Group();
+  dev.add(cyl(0.07, 0.12, metal(0x2f3238, 0.5, 0.4), 0, 0, 0));
+  const core = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 8, 20), new THREE.MeshBasicMaterial({ color: energy }));
+  core.position.z = -0.065;
+  dev.add(core);
+  g.add(dev);
+
+  // フィールド
+  const field = new THREE.Group();
+  const fieldMat = new THREE.MeshBasicMaterial({ map: hexTexture(), color: energy, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const edgeMat = new THREE.MeshBasicMaterial({ color: energy, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  if (type === 'tower') { // 少し湾曲した壁
+    const R = 1.1, th = 0.9, H = 1.5;
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 24, 1, true, Math.PI - th / 2, th), fieldMat);
+    wall.position.set(0.3, 0.25, R - 0.25); // 体の中心側へ寄せる
+    fieldMat.map = hexTexture().clone(); fieldMat.map.needsUpdate = true; fieldMat.map.repeat.set(1.4, 1.8);
+    field.add(wall);
+    for (const y of [-H / 2, H / 2]) { // 上下のふちの光る線
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.012, 6, 24, th), edgeMat);
+      rim.rotation.set(Math.PI / 2, 0, Math.PI / 2 - th / 2 + Math.PI);
+      rim.position.set(0.3, 0.25 + y, R - 0.25);
+      field.add(rim);
+    }
+  } else { // 円形
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), fieldMat);
+    disc.position.z = -0.14;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.47, 0.51, 48), edgeMat);
+    ring.position.z = -0.141;
+    field.add(disc, ring);
+  }
+  field.visible = false;
+  g.add(field);
+  g.userData.set = (k, flash) => {
+    field.visible = k > 0.02;
+    field.scale.setScalar(0.8 + 0.2 * k);
+    fieldMat.opacity = Math.min(1, (0.55 * k + 0.45 * flash) * fade);
+    edgeMat.opacity = Math.min(1, (0.85 * k + 0.15 * flash) * (firstPerson ? 0.6 : 1));
+  };
+  if (firstPerson) { dev.scale.setScalar(0.45); dev.position.set(0.05, -0.3, 0.05); } // 一人称では装置を小さく、フィールドの下へ
+  dev.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
 
