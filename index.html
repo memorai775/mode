@@ -64,6 +64,14 @@
   #weapon .big { font-size:36px; font-weight:700; line-height:1.1; }
   #weapon .big small { font-size:18px; opacity:.6; font-weight:500; }
   #weapon .hint { font-size:12px; color:var(--dim); }
+  #skills { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); display:none; gap:6px; }
+  .sk { position:relative; width:92px; height:56px; padding:6px 8px; background:rgba(18,20,23,.78); border-bottom:3px solid var(--line); border-radius:2px; overflow:hidden; }
+  .sk kbd { position:relative; z-index:1; }
+  .sk span { position:absolute; left:8px; right:4px; bottom:6px; font-size:12px; white-space:nowrap; z-index:1; }
+  .sk i { position:absolute; left:0; right:0; bottom:0; height:0; background:rgba(0,0,0,.6); }
+  .sk b { position:absolute; right:8px; top:3px; font-family:"Barlow Condensed",sans-serif; font-size:20px; font-weight:700; color:#fff; z-index:2; }
+  .sk:not(.ready) span { opacity:.55; }
+  .sk.ready { border-bottom-color:var(--accent); }
   #slots { position:absolute; right:16px; bottom:128px; display:flex; flex-direction:column; gap:3px; align-items:flex-end; font-size:13px; }
   .slot { background:rgba(18,20,23,.6); padding:3px 10px; border-radius:2px; opacity:.6; border-right:3px solid transparent; }
   .slot.on { opacity:1; border-right-color:var(--accent); background:rgba(18,20,23,.85); }
@@ -129,6 +137,10 @@
   .bar { height:6px; background:#2c3036; overflow:hidden; }
   .bar i { display:block; height:100%; transition:width .2s; background:var(--fg) !important; }
   .nums { font-size:12px; color:var(--dim); margin-top:8px; }
+  .skl { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; display:grid; gap:6px; }
+  .skl div { display:grid; grid-template-columns:auto auto 1fr; gap:4px 8px; align-items:baseline; font-size:13px; }
+  .skl span { color:var(--dim); font-size:12px; }
+  .skl em { grid-column:2 / -1; font-style:normal; color:var(--accent); font-size:12px; }
   #settings { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
   #settings label { font-size:12px; color:var(--dim); display:flex; flex-direction:column; gap:4px; }
   #settings input, #settings select { font:inherit; font-size:16px; color:var(--fg); background:var(--panel2); border:1px solid var(--line); border-radius:2px; padding:6px 8px; min-width:0; }
@@ -157,6 +169,7 @@
   <div id="board"></div>
   <div id="hpPanel" class="panel">HP <b id="hp">100</b><div id="hpbar"><div id="hpfill"></div></div></div>
   <div id="slots"></div>
+  <div id="skills"></div>
   <div id="weapon" class="panel">
     <div id="wname"></div>
     <div class="big"><span id="ammoNum"></span> <small id="ammoMax"></small></div>
@@ -207,7 +220,8 @@
     <div id="lfoot">
       <div class="keys">
         <kbd>WASD</kbd> 移動 <kbd>マウス</kbd> 視点 <kbd>左クリック</kbd> 撃つ／斬る <kbd>右クリック</kbd> 構える／ガード<br>
-        <kbd>1</kbd><kbd>2</kbd><kbd>Q</kbd><kbd>ホイール</kbd> 持ち替え <kbd>R</kbd> リロード <kbd>Space</kbd> ジャンプ <kbd>Shift</kbd> ダッシュ <kbd>Tab</kbd> 順位
+        <kbd>1</kbd><kbd>2</kbd><kbd>Q</kbd><kbd>ホイール</kbd> 持ち替え <kbd>R</kbd> リロード <kbd>Space</kbd> ジャンプ <kbd>Shift</kbd> ダッシュ <kbd>Tab</kbd> 順位<br>
+        剣のスキル：<kbd>E</kbd> 突進斬り <kbd>F</kbd> 回転斬り <kbd>R</kbd> 飛ぶ斬撃 <kbd>C</kbd> 回避ステップ
       </div>
       <button class="btn primary" id="go">出撃 DEPLOY</button>
     </div>

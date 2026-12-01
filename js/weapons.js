@@ -12,13 +12,13 @@ const WEAPONS = {
   sniper:     { kind: 'gun', name: 'スナイパー', desc: '構えれば遠くまで正確。頭に当てれば一撃。',
                 dmg: 80, rate: 1.2, mag: 5, reload: 2.4, spread: 0.06, aimSpread: 0.0015, pellets: 1, speed: 320, range: 160, auto: false, move: 0.88, zoom: 3.5, recoil: 1.5, headMul: 2 },
   longsword:  { kind: 'melee', name: 'ロングソード', desc: '攻撃と防御のバランスがよい直剣。',
-                dmg: 42, swing: 0.55, reach: 2.4, arc: 80, move: 1.0, guard: 0.7, lunge: 4 },
+                dmg: 42, swing: 0.55, reach: 2.4, arc: 80, move: 1.0, guard: 0.7, lunge: 4, cdMul: 1, dashMul: 1 },
   katana:     { kind: 'melee', name: '刀', desc: '速い斬撃と大きな踏み込み。',
-                dmg: 32, swing: 0.38, reach: 2.2, arc: 70, move: 1.1, guard: 0.55, lunge: 6 },
+                dmg: 32, swing: 0.38, reach: 2.2, arc: 70, move: 1.1, guard: 0.55, lunge: 6, cdMul: 0.85, dashMul: 1.15 },
   greatsword: { kind: 'melee', name: '大剣', desc: '遅いが重い一撃。広い範囲をなぎ払い、ガードも固い。',
-                dmg: 72, swing: 0.95, reach: 2.9, arc: 110, move: 0.85, guard: 0.85, lunge: 3 },
+                dmg: 72, swing: 0.95, reach: 2.9, arc: 110, move: 0.85, guard: 0.85, lunge: 3, cdMul: 1.3, dashMul: 0.75 },
   dagger:     { kind: 'melee', name: 'ダガー', desc: '最速の連撃と機動力。間合いは短い。',
-                dmg: 24, swing: 0.24, reach: 1.7, arc: 60, move: 1.2, guard: 0.35, lunge: 7 },
+                dmg: 24, swing: 0.24, reach: 1.7, arc: 60, move: 1.2, guard: 0.35, lunge: 7, cdMul: 0.7, dashMul: 1.2 },
 };
 
 // mul: 掛け算、add: 足し算、set: 上書き
@@ -47,9 +47,9 @@ const PARTS = {
       { id: 'long',  name: 'ロング', add: { reach: 0.5 }, mul: { swing: 1.15 } },
     ] },
     { key: 'weight', label: '重さ', options: [
-      { id: 'light', name: '軽量', mul: { dmg: 0.8, swing: 0.8, move: 1.05 } },
+      { id: 'light', name: '軽量', mul: { dmg: 0.8, swing: 0.8, move: 1.05, cdMul: 0.9 } },
       { id: 'std',   name: 'スタンダード' },
-      { id: 'heavy', name: '重量', mul: { dmg: 1.3, swing: 1.2, move: 0.95 }, add: { guard: 0.1 } },
+      { id: 'heavy', name: '重量', mul: { dmg: 1.3, swing: 1.2, move: 0.95, cdMul: 1.1 }, add: { guard: 0.1 } },
     ] },
     { key: 'hilt', label: '鍔と柄', options: [
       { id: 'std',   name: 'スタンダード' },
@@ -58,6 +58,15 @@ const PARTS = {
     ] },
   ],
 };
+
+// 近接武器のスキル（キー・名前・基本の待ち時間）
+const SKILLS = {
+  dash:  { key: 'E', name: '突進斬り', desc: '前方へ高速で突進し、通り道の敵を斬る', cd: 5, dist: 9, time: 0.24, dmgMul: 1.0 },
+  spin:  { key: 'F', name: '回転斬り', desc: '周囲360°をまとめて斬る', cd: 8, dmgMul: 0.85, durMul: 1.3 },
+  wave:  { key: 'R', name: '飛ぶ斬撃', desc: '斬撃を前方へ飛ばす（約30m）', cd: 6, dmgMul: 0.6, speed: 38, range: 30 },
+  dodge: { key: 'C', name: '回避ステップ', desc: '移動方向へ素早く跳び、一瞬無敵', cd: 2.5, dist: 5, time: 0.2, iframe: 0.28 },
+};
+const SKILL_ORDER = ['dash', 'spin', 'wave', 'dodge'];
 
 const COLORS = ['#4f7fb8', '#a83a36', '#c4952e', '#55774a', '#6a5a86', '#2a2d32'];
 const SENS = { min: 0.2, max: 3, step: 0.05 };
@@ -89,7 +98,16 @@ function buildStats(cfg) {
     for (const k in opt.add || {}) s[k] += opt.add[k];
   }
   if (s.kind === 'gun') s.mag = Math.max(1, Math.round(s.mag));
-  if (s.kind === 'melee') s.guard = Math.min(0.95, s.guard);
+  if (s.kind === 'melee') {
+    s.guard = Math.min(0.95, s.guard);
+    // 武器ごとのスキル性能（待ち時間・突進距離が武器と重さで変わる）
+    s.skills = {};
+    for (const k of SKILL_ORDER) {
+      const b = SKILLS[k], o = Object.assign({}, b, { cd: +(b.cd * s.cdMul).toFixed(1) });
+      if (k === 'dash') o.dist = b.dist * s.dashMul;
+      s.skills[k] = o;
+    }
+  }
   return s;
 }
 
@@ -121,7 +139,7 @@ function randomConfig(kind, rnd) {
   return cfg;
 }
 
-const api = { WEAPONS, PARTS, COLORS, SENS, defaultParts, makeConfig, defaultLoadout, buildStats, statBars, randomConfig };
+const api = { WEAPONS, PARTS, COLORS, SENS, SKILLS, SKILL_ORDER, defaultParts, makeConfig, defaultLoadout, buildStats, statBars, randomConfig };
 root.DA = Object.assign(root.DA || {}, api);
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

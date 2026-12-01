@@ -89,6 +89,10 @@ const sfx = {
   reload(v) { tone(320, 0.05, 'square', 0.07 * v); tone(520, 0.05, 'square', 0.07 * v, 1, 0.5); },
   switchW() { tone(260, 0.06, 'triangle', 0.08); },
   death() { tone(300, 0.6, 'sawtooth', 0.12, 0.25); },
+  dash(v) { noise(0.3, 0.3 * v, 900); tone(220, 0.25, 'sawtooth', 0.06 * v, 2.2); },
+  dodge(v) { noise(0.15, 0.2 * v, 1800); },
+  wave(v) { noise(0.35, 0.22 * v, 3000); tone(600, 0.3, 'triangle', 0.06 * v, 0.5); },
+  skillReady() { tone(880, 0.06, 'triangle', 0.05); },
 };
 
 // ---------- HUD ----------
@@ -96,7 +100,7 @@ const $ = id => document.getElementById(id);
 const ui = {
   hud: $('hud'), hp: $('hp'), hpfill: $('hpfill'), weapon: $('wname'), ammo: $('ammoNum'), ammoMax: $('ammoMax'), ammoHint: $('ammoHint'),
   slots: $('slots'), score: $('scoreTop'), feed: $('feed'), msg: $('msg'), dmg: $('dmg'), cross: $('crosshair'), hitmark: $('hitmark'),
-  scope: $('scope'), reticle: $('reticle'), board: $('board'), death: $('death'), pause: $('pause'), result: $('result'), guardHint: $('guardHint'),
+  scope: $('scope'), reticle: $('reticle'), skills: $('skills'), board: $('board'), death: $('death'), pause: $('pause'), result: $('result'), guardHint: $('guardHint'),
 };
 
 // ---------- エフェクト ----------
@@ -117,26 +121,42 @@ function burst(pos, color, n, power = 8) {
 }
 function slashFx(f) {
   const w = f.weapon;
-  const arc = THREE.MathUtils.degToRad(w.arc);
+  const spin = f.swingKind === 'spin';
+  const arc = spin ? Math.PI * 2 : THREE.MathUtils.degToRad(w.arc);
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(w.reach * 0.35, w.reach, 24, 1, Math.PI / 2 - arc / 2, arc),
+    new THREE.RingGeometry(w.reach * 0.35, w.reach * (spin ? 1.15 : 1), spin ? 48 : 24, 1, Math.PI / 2 - arc / 2, arc),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })
   );
   ring.rotation.x = -Math.PI / 2;
   const tilt = new THREE.Group();
-  tilt.rotation.z = (f.swingCount % 2 ? 1 : -1) * 0.45;
+  tilt.rotation.z = spin ? 0 : (f.swingCount % 2 ? 1 : -1) * 0.45;
   tilt.add(ring);
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
   g.rotation.set(f.pitch * 0.5, f.yaw, 0);
   g.position.set(f.pos.x, f.pos.y + 1.3, f.pos.z);
   g.add(tilt);
-  addFx(g, 0.22, fx => {
+  addFx(g, spin ? 0.35 : 0.22, fx => {
     const k = fx.life / fx.max;
-    ring.material.opacity = 0.35 * k;
+    ring.material.opacity = (spin ? 0.5 : 0.35) * k;
+    if (spin) ring.rotation.z += 0.25;
     g.scale.setScalar(1 + (1 - k) * 0.15);
     if (fx.life <= 0) ring.geometry.dispose();
   });
+}
+
+// 突進の残像：通り道に薄い帯を残す
+function dashTrail(f) {
+  const S = f.weapon.skills.dash;
+  const geo = new THREE.PlaneGeometry(0.9, S.dist);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  const g = new THREE.Group();
+  g.add(m);
+  g.rotation.y = f.yaw;
+  g.position.set(f.pos.x, f.pos.y + 0.05, f.pos.z);
+  m.position.z = -S.dist / 2;
+  addFx(g, 0.45, fx => { m.material.opacity = 0.25 * fx.life / fx.max; if (fx.life <= 0) geo.dispose(); });
 }
 
 // ---------- 弾 ----------
@@ -148,7 +168,25 @@ function spawnProjectile(owner, origin, dir, w, visualFrom) {
   mesh.scale.z = len;
   scene.add(mesh);
   projectiles.push({ owner, pos: origin.clone(), vel: dir.clone().multiplyScalar(w.speed), life: w.range / w.speed, w, mesh, len,
-    vis: visualFrom ? visualFrom.clone().sub(origin) : new THREE.Vector3() });
+    speed: w.speed, dmg: w.dmg, radius: F.RADIUS * 0.9, vis: visualFrom ? visualFrom.clone().sub(origin) : new THREE.Vector3() });
+}
+// 飛ぶ斬撃：三日月形の刃が飛ぶ。当たり判定は幅広
+const waveGeo = new THREE.RingGeometry(0.55, 0.85, 20, 1, 0, Math.PI);
+function spawnWave(owner) {
+  const w = owner.weapon, S = w.skills.wave;
+  const dir = owner.forward(new THREE.Vector3());
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+  const inner = new THREE.Mesh(waveGeo, mat);
+  inner.rotation.z = (owner.swingCount % 2 ? 1 : -1) * 0.4 - Math.PI / 2;
+  const edge = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+  edge.scale.setScalar(1.15); edge.rotation.copy(inner.rotation);
+  const mesh = new THREE.Group();
+  mesh.add(inner, edge);
+  mesh.scale.setScalar(w.reach / 2.2);
+  scene.add(mesh);
+  const origin = new THREE.Vector3(owner.pos.x, owner.pos.y + 1.25, owner.pos.z).addScaledVector(dir, 0.6);
+  projectiles.push({ owner, pos: origin, vel: dir.multiplyScalar(S.speed), life: S.range / S.speed, w, mesh, len: 0,
+    speed: S.speed, dmg: w.dmg * S.dmgMul, radius: 0.9, wave: true, vis: new THREE.Vector3() });
 }
 
 // ---------- ファイター ----------
@@ -199,6 +237,9 @@ function poseFighter(f, dt) {
     arm.rotation.set(Math.PI / 2 + 0.3, 0, -0.2);
     wm.rotation.set(-Math.PI / 2, 0, 0); wm.rotateY(Math.PI / 2); wm.rotateX(0.4);
     armL.rotation.set(Math.PI / 2, -0.4, 0);
+  } else if (f.dashT > 0) {
+    arm.rotation.set(Math.PI / 2, 0, 0);
+    armL.rotation.x = 0.6;
   } else if (f.swingT >= 0) {
     const k = f.swingFrac, hit = F.SWING_HIT;
     const side = f.swingCount % 2 ? 1 : -1;
@@ -267,6 +308,12 @@ function poseViewModel(dt) {
     // 待機：右下で剣先を斜め上に
     px = 0.32; py = -0.34; pz = -0.5; rx = 0.9; ry = 0.15; rz = -0.35;
     if (f.guard) { px = 0.12; py = -0.2; pz = -0.65; rx = 0.35; ry = 1.25; rz = 0.25; }
+    else if (f.dashT > 0) { px = 0.12; py = -0.24; pz = -0.8; rx = 0.05; ry = 0.05; rz = -0.6; } // 突き
+    else if (f.dodgeT > 0) { px = 0.4; py = -0.45; pz = -0.45; rx = 0.6; ry = 0.4; rz = -0.6; }
+    else if (f.swingT >= 0 && f.swingKind === 'spin') { // 右から左へ大きく一周
+      const k = f.swingFrac;
+      px = Math.cos(k * Math.PI * 2) * 0.35; py = -0.3; pz = -0.55; rx = 0.25; ry = 1.4 - k * 2.8; rz = 0.9;
+    }
     else if (f.swingT >= 0) {
       const k = f.swingFrac, hit = F.SWING_HIT;
       const side = f.swingCount % 2 ? 1 : -1; // 右から左、左から右と交互に斬る
@@ -329,19 +376,41 @@ const hooks = {
     if (f.view) f.view.flash = 0.05;
     sfx.gun(w, f === player ? 1 : volAt(f.pos) * 0.8);
   },
+  onSkill(f, sk) {
+    const v = volAt(f.pos);
+    if (sk === 'dash') { sfx.dash(v); if (f === player) fovKick = 14; dashTrail(f); }
+    if (sk === 'dodge') { sfx.dodge(v); if (f === player) fovKick = 6; }
+  },
+  launchWave(f) { spawnWave(f); sfx.wave(volAt(f.pos)); },
+  // 突進中：体の前1.6m以内の敵を一度ずつ斬る
+  dashStrike(f) {
+    const w = f.weapon, S = w.skills.dash;
+    for (const t of fighters) {
+      if (t === f || !t.alive || f.dashHits.has(t)) continue;
+      const dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z, dist = Math.hypot(dx, dz);
+      if (dist > 1.7 || Math.abs(t.pos.y - f.pos.y) > 1.6) continue;
+      f.dashHits.add(t);
+      const res = damage(t, w.dmg * S.dmgMul, f, { melee: true, point: new THREE.Vector3(t.pos.x, t.pos.y + 1.2, t.pos.z) });
+      if (res === 'parry') { f.dashT = 0; f.vel.x *= -0.3; f.vel.z *= -0.3; return; }
+      t.vel.x += f.dashDir.x * 6; t.vel.z += f.dashDir.z * 6;
+      if (f === player) shake = 0.15;
+    }
+  },
   meleeStrike(f) {
     const w = f.weapon;
+    const spin = f.swingKind === 'spin';
+    const dmg = w.dmg * (spin ? w.skills.spin.dmgMul : 1);
     const fx = -Math.sin(f.yaw), fz = -Math.cos(f.yaw);
     let hitAny = false;
     for (const t of fighters) {
       if (t === f || !t.alive) continue;
       const dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist - F.RADIUS > w.reach || Math.abs(t.pos.y - f.pos.y) > 1.6) continue;
+      if (dist - F.RADIUS > w.reach * (spin ? 1.15 : 1) || Math.abs(t.pos.y - f.pos.y) > 1.6) continue;
       const ang = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / Math.max(0.01, dist))));
-      if (dist > 0.9 && THREE.MathUtils.radToDeg(ang) > w.arc / 2 + 10) continue;
+      if (!spin && dist > 0.9 && THREE.MathUtils.radToDeg(ang) > w.arc / 2 + 10) continue;
       if (world.segHit(f.pos.x, f.pos.y + 1.3, f.pos.z, t.pos.x, t.pos.y + 1.2, t.pos.z) != null) continue;
-      const res = damage(t, w.dmg, f, { melee: true, point: new THREE.Vector3(t.pos.x - dx / dist * 0.3, t.pos.y + 1.2, t.pos.z - dz / dist * 0.3) });
+      const res = damage(t, dmg, f, { melee: true, point: new THREE.Vector3(t.pos.x - dx / dist * 0.3, t.pos.y + 1.2, t.pos.z - dz / dist * 0.3) });
       if (res !== 'parry') { // ノックバック
         t.vel.x += (dx / Math.max(dist, 0.01)) * (3 + w.dmg / 15);
         t.vel.z += (dz / Math.max(dist, 0.01)) * (3 + w.dmg / 15);
@@ -369,7 +438,7 @@ function damage(t, amount, attacker, opts) {
         if (attacker === player) flashMsg('弾かれた！', 0.7);
         return 'parry';
       }
-      amount *= 1 - t.weapon.guard * (opts.melee ? 1 : 0.75);
+      amount *= 1 - t.weapon.guard * (opts.melee || opts.wave ? 1 : 0.75);
       burst(point, 0xffe9a8, 8, 5);
       sfx.clash(volAt(t.pos));
       t.vel.x -= dx / dl * 2; t.vel.z -= dz / dl * 2;
@@ -391,7 +460,7 @@ function kill(t, attacker, opts) {
   attacker.kills++;
   burst(new THREE.Vector3(t.pos.x, t.pos.y + 1.1, t.pos.z), t.color, 30, 9);
   sfx.death();
-  const how = opts.melee ? '⚔' : opts.headshot ? '◎' : '▸';
+  const how = opts.melee ? '⚔' : opts.wave ? '〜' : opts.headshot ? '◎' : '▸';
   addFeed(`<b style="color:${attacker.color}">${attacker.name}</b> ${how} <span style="color:${attacker.weapon.color}">${attacker.weapon.name}</span> <b style="color:${t.color}">${t.name}</b>`);
   if (attacker === player) { sfx.kill(); flashMsg(`${t.name} を倒した`, 1.2); }
   if (t === player) {
@@ -411,6 +480,11 @@ function respawn(f) {
   if (f === player) { ui.death.style.display = 'none'; pl.yaw = f.yaw; pl.pitch = 0; updateSlots(); }
 }
 
+function removeProjectile(p, i) {
+  scene.remove(p.mesh);
+  if (!p.wave) p.mesh.material.dispose();
+  projectiles.splice(i, 1);
+}
 function updateProjectiles(dt) {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
@@ -425,7 +499,7 @@ function updateProjectiles(dt) {
       let t = l2 > 1e-9 ? ((f.pos.x - a.x) * dx + (f.pos.z - a.z) * dz) / l2 : 0;
       t = Math.max(0, Math.min(1, t));
       const cx = a.x + dx * t - f.pos.x, cz = a.z + dz * t - f.pos.z;
-      const r = F.RADIUS * 0.9;
+      const r = p.radius;
       if (cx * cx + cz * cz > r * r) continue;
       const y = a.y + dy * t;
       if (y < f.pos.y || y > f.pos.y + F.HEIGHT) continue;
@@ -435,17 +509,19 @@ function updateProjectiles(dt) {
       const hp = new THREE.Vector3(a.x + dx * tHit, a.y + dy * tHit, a.z + dz * tHit);
       if (target) {
         const head = hp.y > target.pos.y + 1.5;
-        damage(target, p.w.dmg * (head ? (p.w.headMul || 1.5) : 1), p.owner, { headshot: head, point: hp });
+        if (p.wave) damage(target, p.dmg, p.owner, { wave: true, point: hp });
+        else damage(target, p.dmg * (head ? (p.w.headMul || 1.5) : 1), p.owner, { headshot: head, point: hp });
       } else burst(hp, p.w.color, 3, 3);
-      scene.remove(p.mesh); p.mesh.material.dispose(); projectiles.splice(i, 1);
+      removeProjectile(p, i);
       continue;
     }
     p.pos.copy(b);
     p.life -= dt;
     p.vis.multiplyScalar(Math.max(0, 1 - dt * 12)); // 見た目のずれを徐々になくす
-    p.mesh.position.copy(p.pos).add(p.vis).addScaledVector(p.vel, -p.len / 2 / p.w.speed);
+    p.mesh.position.copy(p.pos).add(p.vis).addScaledVector(p.vel, -p.len / 2 / p.speed);
     p.mesh.lookAt(_v.copy(p.mesh.position).add(p.vel));
-    if (p.life <= 0) { scene.remove(p.mesh); p.mesh.material.dispose(); projectiles.splice(i, 1); }
+    if (p.wave) p.mesh.children.forEach(m => m.material.opacity = Math.min(0.8, p.life * 2));
+    if (p.life <= 0) removeProjectile(p, i);
   }
 }
 
@@ -482,6 +558,7 @@ function updateHud() {
   // 照準の開き＝今のブレ幅を画面上の距離に換算
   const adsDone = f.aiming && (viewModels[f.slot] ? (viewModels[f.slot].userData.ads || 0) > 0.85 : true);
   ui.cross.className = w.kind === 'melee' ? 'melee' : adsDone ? 'ads' : '';
+  renderSkills(f, w);
   if (w.kind === 'gun') {
     const px = Math.tan(f.spreadNow()) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (innerHeight / 2);
     ui.cross.style.setProperty('--gap', Math.max(5, Math.min(140, px + f.recoil * 6)).toFixed(1) + 'px');
@@ -493,6 +570,25 @@ function updateHud() {
   if (ui.board.style.display === 'block') renderBoard();
   if (!player.alive) { const el = $('respawnT'); if (el) el.textContent = `${Math.ceil(player.respawnT)} 秒後に復活`; }
 }
+let skillsKey = '';
+const skillReadyPrev = {};
+function renderSkills(f, w) {
+  if (w.kind !== 'melee') { ui.skills.style.display = 'none'; skillsKey = ''; return; }
+  ui.skills.style.display = 'flex';
+  const key = w.type + w.parts.weight;
+  if (key !== skillsKey) {
+    skillsKey = key;
+    ui.skills.innerHTML = DA.SKILL_ORDER.map(k => `<div class="sk" data-k="${k}"><kbd>${w.skills[k].key}</kbd><span>${w.skills[k].name}</span><i></i><b></b></div>`).join('');
+  }
+  for (const el of ui.skills.children) {
+    const k = el.dataset.k, cd = Math.max(0, f.skillCd[k]), max = w.skills[k].cd;
+    el.querySelector('i').style.height = (cd / max * 100).toFixed(1) + '%';
+    el.querySelector('b').textContent = cd > 0 ? cd.toFixed(1) : '';
+    el.classList.toggle('ready', cd <= 0);
+    if (cd <= 0 && skillReadyPrev[k] === false) sfx.skillReady();
+    skillReadyPrev[k] = cd <= 0;
+  }
+}
 function renderBoard(title) {
   const sorted = [...fighters].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
   const rows = sorted.map((f, i) => `<tr class="${f === player ? 'me' : ''}"><td>${i + 1}</td><td style="color:${f.color}">${f.name}</td>` +
@@ -503,7 +599,7 @@ function renderBoard(title) {
 
 // ---------- プレイヤー入力 ----------
 const keys = {};
-const pl = { yaw: 0, pitch: 0, fire: false, firePressed: false, alt: false, switchTo: -1, reload: false, sens: 0.0022 };
+const pl = { yaw: 0, pitch: 0, fire: false, firePressed: false, alt: false, switchTo: -1, reload: false, skill: null, sens: 0.0022 };
 function look(dx, dy) {
   const w = player && player.weapon;
   const s = pl.sens * (w ? w.sens : 1) / (player && player.aiming ? w.zoom * 0.8 : 1); // 武器ごとの感度
@@ -524,7 +620,10 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Digit1') pl.switchTo = 0;
   if (e.code === 'Digit2') pl.switchTo = 1;
   if (e.code === 'KeyQ') pl.switchTo = player.slot ? 0 : 1;
-  if (e.code === 'KeyR') pl.reload = true;
+  if (e.code === 'KeyR') { pl.reload = true; pl.skill = 'wave'; } // 剣のときは飛ぶ斬撃
+  if (e.code === 'KeyE') pl.skill = 'dash';
+  if (e.code === 'KeyF') pl.skill = 'spin';
+  if (e.code === 'KeyC') pl.skill = 'dodge';
   if (e.code === 'Tab') { e.preventDefault(); ui.board.innerHTML = renderBoard(); ui.board.style.display = 'block'; }
   if (e.code === 'Space') e.preventDefault();
 });
@@ -565,7 +664,8 @@ function playerInput() {
   inp.fire = pl.fire; inp.firePressed = pl.firePressed; inp.alt = pl.alt;
   inp.reload = pl.reload; inp.switchTo = pl.switchTo;
   inp.yaw = pl.yaw; inp.pitch = pl.pitch;
-  pl.firePressed = false; pl.reload = false; pl.switchTo = -1;
+  inp.skill = pl.skill;
+  pl.firePressed = false; pl.reload = false; pl.switchTo = -1; pl.skill = null;
   return inp;
 }
 
@@ -639,7 +739,7 @@ document.getElementById('pauseSens').addEventListener('input', e => {
 
 // ---------- メインループ ----------
 const clock = new THREE.Clock();
-let shake = 0, camY = 0;
+let shake = 0, camY = 0, fovKick = 0;
 function update(dt) {
   match.time += dt;
   for (const f of fighters) {
@@ -693,7 +793,8 @@ function loop() {
     camera.rotation.set(f.pitch + f.recoil * 0.025 + (f.staggerT > 0 ? Math.sin(match.time * 30) * 0.02 : 0), f.yaw, 0);
     if (!f.alive) { camera.position.y = f.pos.y + 0.5; camera.rotation.z = 0.4; }
     const zoom = f.aiming ? f.weapon.zoom : 1;
-    const fov = BASE_FOV / zoom;
+    fovKick = Math.max(0, fovKick - dt * 40);
+    const fov = BASE_FOV / zoom + fovKick;
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 14)); camera.updateProjectionMatrix(); }
     poseViewModel(dt);
     if (match.running) updateHud();
@@ -705,5 +806,5 @@ function loop() {
 }
 loop();
 
-DA.game = { startMatch, setPaused, quitMatch, lockPointer, world, hooks, get player() { return player; }, get fighters() { return fighters; }, match, pl };
+DA.game = { startMatch, setPaused, quitMatch, lockPointer, world, hooks, step: update, get player() { return player; }, get fighters() { return fighters; }, match, pl };
 })(window.DA);

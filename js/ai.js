@@ -3,9 +3,9 @@
 'use strict';
 
 const DIFF = {
-  easy:   { turn: 3.5, aimErr: 0.09, react: 0.6, guardChance: 0.25, fireConf: 0.06 },
-  normal: { turn: 6,   aimErr: 0.05, react: 0.35, guardChance: 0.5, fireConf: 0.05 },
-  hard:   { turn: 10,  aimErr: 0.025, react: 0.18, guardChance: 0.8, fireConf: 0.035 },
+  easy:   { turn: 3.5, aimErr: 0.09, react: 0.6, guardChance: 0.25, fireConf: 0.06, skill: 0.3 },
+  normal: { turn: 6,   aimErr: 0.05, react: 0.35, guardChance: 0.5, fireConf: 0.05, skill: 0.6 },
+  hard:   { turn: 10,  aimErr: 0.025, react: 0.18, guardChance: 0.8, fireConf: 0.035, skill: 1.0 },
 };
 const PREF_RANGE = { pistol: 13, rifle: 17, shotgun: 6, sniper: 30 };
 
@@ -50,7 +50,7 @@ function followPath(bot, B, game, goal, dt, inp) {
 
 function think(bot, game, dt) {
   const B = bot.brain, d = B.d, inp = B.inp;
-  inp.mx = 0; inp.mz = 0; inp.jump = false; inp.sprint = false; inp.fire = false; inp.alt = false; inp.reload = false; inp.switchTo = -1;
+  inp.mx = 0; inp.mz = 0; inp.jump = false; inp.sprint = false; inp.fire = false; inp.alt = false; inp.reload = false; inp.switchTo = -1; inp.skill = null;
   inp.yaw = bot.yaw; inp.pitch = bot.pitch;
   B.noise += dt;
   B.forceNavT -= dt;
@@ -159,6 +159,17 @@ function think(bot, game, dt) {
       B.guardHold -= dt;
       if (B.guardHold > 0) inp.alt = true;
       else if (dist <= reach && Math.abs(dy) < 1.5 && facingErr < 0.5 && B.seenT > d.react * 0.6 && !(t.guard && Math.random() < 0.6)) inp.fire = true;
+
+      // ---- スキル ----
+      const S = w.skills, cd = bot.skillCd, p = d.skill * dt;
+      const near = game.fighters.filter(o => o !== bot && o.alive && o.pos.distanceTo(bot.pos) < reach + 0.5).length;
+      if (B.guardHold <= 0 && B.seenT > d.react) {
+        if (cd.dash <= 0 && los && Math.abs(dy) < 1 && dist > reach + 1 && dist < S.dash.dist * 0.9 && facingErr < 0.12 && Math.random() < p * 4) inp.skill = 'dash';
+        else if (cd.spin <= 0 && (near >= 2 || (dist <= reach && Math.random() < p * 1.5))) inp.skill = 'spin';
+        else if (cd.wave <= 0 && los && dist > 6 && dist < S.wave.range * 0.8 && facingErr < 0.08 && Math.random() < p * 1.5) inp.skill = 'wave';
+      }
+      // 撃たれている・斬られそうでガードしていないときは横へ回避
+      if (!inp.skill && cd.dodge <= 0 && threat && !inp.alt && Math.random() < p * 3) { inp.skill = 'dodge'; inp.mx = B.strafe; inp.mz = 0; }
     }
   }
   B.wasNav = navigating;

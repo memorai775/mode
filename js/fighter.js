@@ -12,7 +12,7 @@ const PARRY_WINDOW = 0.22;
 const SWING_HIT = 0.4;
 
 function emptyInput() {
-  return { mx: 0, mz: 0, jump: false, sprint: false, fire: false, firePressed: false, alt: false, reload: false, switchTo: -1, yaw: 0, pitch: 0 };
+  return { mx: 0, mz: 0, jump: false, sprint: false, fire: false, firePressed: false, alt: false, reload: false, switchTo: -1, yaw: 0, pitch: 0, skill: null };
 }
 
 class Fighter {
@@ -39,7 +39,9 @@ class Fighter {
     this.slot = 0;
     this.ammo = this.weapons.map(w => w.mag || 0);
     this.fireCd = 0; this.reloadT = 0; this.switchT = 0;
-    this.swingT = -1; this.swingHit = false; this.swingCount = 0;
+    this.swingT = -1; this.swingHit = false; this.swingCount = 0; this.swingDur = 0.5; this.swingKind = 'normal';
+    this.skillCd = { dash: 0, spin: 0, wave: 0, dodge: 0 };
+    this.dashT = 0; this.dodgeT = 0; this.dashDir = new THREE.Vector3(); this.dashHits = new Set(); this.skillVel = 0;
     this.guard = false; this.guardT = 0;
     this.staggerT = 0; this.aiming = false; this.recoil = 0;
     this.regenT = 0; this.invulnT = 1.2;
@@ -55,6 +57,7 @@ class Fighter {
     this.yaw = inp.yaw; this.pitch = Math.max(-1.5, Math.min(1.5, inp.pitch));
 
     this.fireCd -= dt; this.switchT -= dt; this.staggerT -= dt; this.invulnT -= dt;
+    for (const k in this.skillCd) this.skillCd[k] -= dt;
     this.recoil = Math.max(0, this.recoil - dt * 6);
 
     // 武器の持ち替え
@@ -77,10 +80,16 @@ class Fighter {
       if (this.aiming) speed *= 0.6;
       if (this.staggerT > 0) speed *= 0.35;
     }
-    const accel = this.onGround ? 14 : 3;
-    const k = Math.min(1, accel * dt);
-    this.vel.x += (mx * speed - this.vel.x) * k;
-    this.vel.z += (mz * speed - this.vel.z) * k;
+    if (this.dashT > 0 || this.dodgeT > 0) {
+      this.vel.x = this.dashDir.x * this.skillVel; this.vel.z = this.dashDir.z * this.skillVel;
+      if (this.dashT > 0) { this.dashT -= dt; game.dashStrike(this); if (this.dashT <= 0) { this.vel.x *= 0.25; this.vel.z *= 0.25; } }
+      if (this.dodgeT > 0) { this.dodgeT -= dt; if (this.dodgeT <= 0) { this.vel.x *= 0.3; this.vel.z *= 0.3; } }
+    } else {
+      const accel = this.onGround ? 14 : 3;
+      const k = Math.min(1, accel * dt);
+      this.vel.x += (mx * speed - this.vel.x) * k;
+      this.vel.z += (mz * speed - this.vel.z) * k;
+    }
     if (inp.jump && this.onGround && this.staggerT <= 0) { this.vel.y = JUMP; this.onGround = false; }
     this.vel.y -= GRAVITY * dt;
 
@@ -127,16 +136,38 @@ class Fighter {
       this.guard = wantGuard;
       if (this.guard) this.guardT += dt;
 
-      if ((inp.firePressed || inp.fire) && canAct && this.swingT < 0 && !this.guard) {
-        this.swingT = 0; this.swingHit = false; this.swingCount++;
+      const busy = this.swingT >= 0 || this.dashT > 0 || this.dodgeT > 0;
+      // ---- スキル ----
+      const sk = inp.skill;
+      if (sk && w.skills && canAct && this.skillCd[sk] <= 0 && !(busy && sk !== 'dodge') && this.dodgeT <= 0) {
+        const S = w.skills[sk];
+        this.skillCd[sk] = S.cd;
+        this.guard = false;
+        if (sk === 'dash') {
+          this.dashDir.set(-sf, 0, -cf); this.dashT = S.time; this.skillVel = S.dist / S.time; this.dashHits.clear();
+          game.onSkill(this, sk);
+        } else if (sk === 'dodge') {
+          // 入力している方向へ。入力がなければ後ろへ
+          if (ml > 0) this.dashDir.set(mx, 0, mz); else this.dashDir.set(sf, 0, cf);
+          this.swingT = -1;
+          this.dodgeT = S.time; this.skillVel = S.dist / S.time; this.invulnT = Math.max(this.invulnT, S.iframe);
+          game.onSkill(this, sk);
+        } else { // 回転斬り・飛ぶ斬撃は「特別な一振り」
+          this.startSwing(w, sk, game);
+        }
+      } else if ((inp.firePressed || inp.fire) && canAct && !busy && !this.guard) {
+        this.startSwing(w, 'normal', game);
         // 踏み込み
         this.vel.x += -sf * w.lunge; this.vel.z += -cf * w.lunge;
-        game.onSwing(this);
       }
       if (this.swingT >= 0) {
         this.swingT += dt;
-        if (!this.swingHit && this.swingT >= w.swing * SWING_HIT) { this.swingHit = true; game.meleeStrike(this); }
-        if (this.swingT >= w.swing) this.swingT = -1;
+        if (!this.swingHit && this.swingT >= this.swingDur * SWING_HIT) {
+          this.swingHit = true;
+          game.meleeStrike(this);
+          if (this.swingKind === 'wave') game.launchWave(this);
+        }
+        if (this.swingT >= this.swingDur) { this.swingT = -1; this.swingKind = 'normal'; }
       }
     }
 
@@ -155,6 +186,13 @@ class Fighter {
     return (this.aiming ? w.aimSpread : w.spread) * move * air;
   }
 
+  startSwing(w, kind, game) {
+    this.swingT = 0; this.swingHit = false; this.swingCount++;
+    this.swingKind = kind;
+    this.swingDur = w.swing * (kind === 'spin' ? w.skills.spin.durMul : 1);
+    game.onSwing(this);
+  }
+
   startReload(game) {
     if (this.reloadT > 0) return;
     this.reloadT = this.weapon.reload;
@@ -162,7 +200,7 @@ class Fighter {
   }
 
   // 斬撃の進み具合 0〜1（振っていなければ -1）
-  get swingFrac() { return this.swingT < 0 ? -1 : this.swingT / this.weapon.swing; }
+  get swingFrac() { return this.swingT < 0 ? -1 : this.swingT / this.swingDur; }
   get parrying() { return this.guard && this.guardT < PARRY_WINDOW; }
 }
 

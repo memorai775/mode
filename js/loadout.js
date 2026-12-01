@@ -92,7 +92,10 @@ function render() {
     `<div class="srow"><span>${k}</span><div class="bar"><i style="width:${(v * 100).toFixed(0)}%;background:${cfg.color}"></i></div></div>`).join('') +
     `<div class="nums">${s.kind === 'gun'
       ? `ダメージ ${Math.round(s.dmg)}${s.pellets > 1 ? '×' + s.pellets : ''} ・ 装弾 ${s.mag} ・ リロード ${s.reload.toFixed(1)}秒 ・ ${s.auto ? 'フルオート' : 'セミオート'}`
-      : `ダメージ ${Math.round(s.dmg)} ・ 1振り ${s.swing.toFixed(2)}秒 ・ リーチ ${s.reach.toFixed(1)}m ・ ガード ${Math.round(s.guard * 100)}%`}</div>`;
+      : `ダメージ ${Math.round(s.dmg)} ・ 1振り ${s.swing.toFixed(2)}秒 ・ リーチ ${s.reach.toFixed(1)}m ・ ガード ${Math.round(s.guard * 100)}%`}</div>` +
+    (s.kind === 'melee' ? `<div class="skl">${DA.SKILL_ORDER.map(k => { const S = s.skills[k];
+      const extra = k === 'dash' ? ` ・ ${S.dist.toFixed(1)}m ・ ${Math.round(s.dmg * S.dmgMul)}dmg` : k === 'spin' ? ` ・ ${Math.round(s.dmg * S.dmgMul)}dmg` : k === 'wave' ? ` ・ ${Math.round(s.dmg * S.dmgMul)}dmg` : '';
+      return `<div><kbd>${S.key}</kbd><b>${S.name}</b><span>${S.desc}</span><em>待ち ${S.cd}秒${extra}</em></div>`; }).join('')}</div>` : '');
 
   $('pname').value = state.name;
   $('bots').value = state.bots; $('kills').value = state.killTarget; $('diff').value = state.difficulty;
