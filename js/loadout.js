@@ -9,11 +9,12 @@ function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && Array.isArray(s.loadout) && s.loadout.length === 2 && s.loadout.every(c => DA.WEAPONS[c.type])) {
+      if (!DA.SHIELDS[s.shield]) s.shield = 'none';
       s.loadout.forEach(c => { c.parts = Object.assign(DA.defaultParts(c.type), c.parts); if (!(c.sens > 0)) c.sens = 1; });
       return s;
     }
   } catch (_) {}
-  return { loadout: DA.defaultLoadout(), name: 'あなた', bots: 5, killTarget: 15, difficulty: 'normal' };
+  return { loadout: DA.defaultLoadout(), shield: 'none', name: 'あなた', bots: 5, killTarget: 15, difficulty: 'normal' };
 }
 const state = load();
 let slot = 0;
@@ -81,6 +82,13 @@ function render() {
   $('types').innerHTML = `<div class="glabel">銃</div><div class="wgrid">${group('gun')}</div><div class="glabel">近接武器</div><div class="wgrid">${group('melee')}</div>`;
 
   $('desc').textContent = DA.WEAPONS[cfg.type].desc;
+  // 盾（左手）
+  const sh = DA.SHIELDS[state.shield];
+  const pct = v => Math.round(v * 100) + '%';
+  $('shieldSel').innerHTML = `<div class="glabel">盾（左手）</div><div class="seg">${Object.keys(DA.SHIELDS).map(k =>
+    `<button class="${state.shield === k ? 'on' : ''}" data-shield="${k}">${DA.SHIELDS[k].name}</button>`).join('')}</div>
+    <div class="sdesc">${sh.desc}</div>` + (state.shield === 'none' ? '' :
+    `<div class="nums">正面の弾 ${pct(sh.bullet)}カット ・ 剣のガード +${pct(sh.add)} ・ パリィ受付 ${sh.parry.toFixed(2)}秒 ・ 移動 ${pct(sh.move)}<br>剣：右クリックで盾ごとガード ／ 銃：<kbd>V</kbd> で構える（その間は撃てない）</div>`);
   $('parts').innerHTML = DA.PARTS[s.kind].map(g =>
     `<div class="prow"><span>${g.label}</span><div class="seg">${g.options.map(o =>
       `<button class="${cfg.parts[g.key] === o.id ? 'on' : ''}" data-part="${g.key}" data-opt="${o.id}">${o.name}</button>`).join('')}</div></div>`).join('') +
@@ -109,7 +117,8 @@ $('loadout').addEventListener('click', e => {
   if (b.dataset.slot) slot = +b.dataset.slot;
   else if (b.dataset.type) {
     if (b.dataset.type !== cfg.type) state.loadout[slot] = Object.assign(DA.makeConfig(b.dataset.type, cfg.color), { sens: cfg.sens });
-  } else if (b.dataset.part) cfg.parts[b.dataset.part] = b.dataset.opt;
+  } else if (b.dataset.shield) state.shield = b.dataset.shield;
+  else if (b.dataset.part) cfg.parts[b.dataset.part] = b.dataset.opt;
   else if (b.dataset.color) cfg.color = b.dataset.color;
   else if (b.id === 'sensReset') cfg.sens = 1;
   else if (b.id === 'randomize') { state.loadout[slot] = Object.assign(DA.randomConfig(), { sens: cfg.sens }); }
@@ -131,7 +140,7 @@ $('diff').addEventListener('change', e => { state.difficulty = e.target.value; s
 
 function go() {
   $('loadout').style.display = 'none';
-  DA.game.startMatch({ loadout: JSON.parse(JSON.stringify(state.loadout)), name: state.name.trim() || 'あなた', bots: state.bots, killTarget: state.killTarget, difficulty: state.difficulty });
+  DA.game.startMatch({ loadout: JSON.parse(JSON.stringify(state.loadout)), shield: state.shield, name: state.name.trim() || 'あなた', bots: state.bots, killTarget: state.killTarget, difficulty: state.difficulty });
 }
 function show() {
   DA.game.quitMatch();

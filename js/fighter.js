@@ -12,12 +12,13 @@ const PARRY_WINDOW = 0.22;
 const SWING_HIT = 0.4;
 
 function emptyInput() {
-  return { mx: 0, mz: 0, jump: false, sprint: false, fire: false, firePressed: false, alt: false, reload: false, switchTo: -1, yaw: 0, pitch: 0, skill: null };
+  return { mx: 0, mz: 0, jump: false, sprint: false, fire: false, firePressed: false, alt: false, reload: false, switchTo: -1, yaw: 0, pitch: 0, skill: null, shield: false };
 }
 
 class Fighter {
-  constructor({ id, name, color, loadout, isBot }) {
+  constructor({ id, name, color, loadout, isBot, shield }) {
     this.id = id; this.name = name; this.color = color; this.isBot = !!isBot;
+    this.setShield(shield);
     this.setLoadout(loadout);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0;
@@ -32,6 +33,11 @@ class Fighter {
     this.ammo = this.weapons.map(w => w.mag || 0);
   }
 
+  setShield(type) {
+    this.shieldType = DA.SHIELDS[type] ? type : 'none';
+    this.shield = this.shieldType === 'none' ? null : DA.SHIELDS[this.shieldType];
+  }
+
   reset() {
     this.hp = MAX_HP;
     this.vel.set(0, 0, 0);
@@ -40,8 +46,8 @@ class Fighter {
     this.ammo = this.weapons.map(w => w.mag || 0);
     this.fireCd = 0; this.reloadT = 0; this.switchT = 0;
     this.swingT = -1; this.swingHit = false; this.swingCount = 0; this.swingDur = 0.5; this.swingKind = 'normal';
-    this.skillCd = { dash: 0, spin: 0, wave: 0, dodge: 0 };
-    this.dashT = 0; this.dodgeT = 0; this.dashDir = new THREE.Vector3(); this.dashHits = new Set(); this.skillVel = 0;
+    this.skillCd = { dash: 0, spin: 0, wave: 0, leap: 0 };
+    this.dashT = 0; this.dashDir = new THREE.Vector3(); this.dashHits = new Set(); this.skillVel = 0;
     this.guard = false; this.guardT = 0;
     this.staggerT = 0; this.aiming = false; this.recoil = 0;
     this.regenT = 0; this.invulnT = 1.2;
@@ -76,14 +82,15 @@ class Fighter {
     if (ml > 0) {
       mx /= ml; mz /= ml;
       speed = (inp.sprint && !this.aiming && !this.guard && inp.mz > 0 ? RUN : WALK) * w.move;
-      if (this.guard) speed *= 0.55;
+      if (this.shield) speed *= this.shield.move;
+      if (this.guard) speed *= this.shield ? this.shield.guardMove : 0.55;
       if (this.aiming) speed *= 0.6;
       if (this.staggerT > 0) speed *= 0.35;
     }
-    if (this.dashT > 0 || this.dodgeT > 0) {
+    if (this.dashT > 0) {
       this.vel.x = this.dashDir.x * this.skillVel; this.vel.z = this.dashDir.z * this.skillVel;
-      if (this.dashT > 0) { this.dashT -= dt; game.dashStrike(this); if (this.dashT <= 0) { this.vel.x *= 0.25; this.vel.z *= 0.25; } }
-      if (this.dodgeT > 0) { this.dodgeT -= dt; if (this.dodgeT <= 0) { this.vel.x *= 0.3; this.vel.z *= 0.3; } }
+      this.dashT -= dt; game.dashStrike(this);
+      if (this.dashT <= 0) { this.vel.x *= 0.25; this.vel.z *= 0.25; }
     } else {
       const accel = this.onGround ? 14 : 3;
       const k = Math.min(1, accel * dt);
@@ -108,10 +115,16 @@ class Fighter {
     this.pos.z = Math.max(-lim, Math.min(lim, this.pos.z));
     this.walkT += dt * Math.hypot(this.vel.x, this.vel.z) * 1.6;
 
+    // ---- ガード（剣は右クリック、盾があれば V でも。銃のときは盾だけで受ける） ----
+    const wantGuard = canAct && this.swingT < 0 && this.dashT <= 0 &&
+      ((w.kind === 'melee' && inp.alt) || (this.shield && inp.shield));
+    if (wantGuard && !this.guard) this.guardT = 0;
+    this.guard = !!wantGuard;
+    if (this.guard) this.guardT += dt;
+
     // ---- 武器 ----
     if (w.kind === 'gun') {
-      this.guard = false;
-      this.aiming = inp.alt && canAct;
+      this.aiming = inp.alt && canAct && !this.guard;
       if (this.reloadT > 0) {
         this.reloadT -= dt;
         if (this.reloadT <= 0) this.ammo[this.slot] = w.mag;
@@ -119,7 +132,7 @@ class Fighter {
         this.startReload(game);
       }
       const wantFire = w.auto ? inp.fire : inp.firePressed;
-      if (wantFire && canAct && this.fireCd <= 0 && this.reloadT <= 0) {
+      if (wantFire && canAct && !this.guard && this.fireCd <= 0 && this.reloadT <= 0) {
         if (this.ammo[this.slot] <= 0) { this.startReload(game); }
         else {
           this.ammo[this.slot]--;
@@ -131,26 +144,21 @@ class Fighter {
       }
     } else {
       this.aiming = false;
-      const wantGuard = inp.alt && canAct && this.swingT < 0;
-      if (wantGuard && !this.guard) this.guardT = 0;
-      this.guard = wantGuard;
-      if (this.guard) this.guardT += dt;
-
-      const busy = this.swingT >= 0 || this.dashT > 0 || this.dodgeT > 0;
+      const busy = this.swingT >= 0 || this.dashT > 0;
       // ---- スキル ----
       const sk = inp.skill;
-      if (sk && w.skills && canAct && this.skillCd[sk] <= 0 && !(busy && sk !== 'dodge') && this.dodgeT <= 0) {
+      if (sk && w.skills && canAct && this.skillCd[sk] <= 0 && !(busy && sk !== 'leap')) {
         const S = w.skills[sk];
         this.skillCd[sk] = S.cd;
         this.guard = false;
         if (sk === 'dash') {
           this.dashDir.set(-sf, 0, -cf); this.dashT = S.time; this.skillVel = S.dist / S.time; this.dashHits.clear();
           game.onSkill(this, sk);
-        } else if (sk === 'dodge') {
-          // 入力している方向へ。入力がなければ後ろへ
-          if (ml > 0) this.dashDir.set(mx, 0, mz); else this.dashDir.set(sf, 0, cf);
-          this.swingT = -1;
-          this.dodgeT = S.time; this.skillVel = S.dist / S.time; this.invulnT = Math.max(this.invulnT, S.iframe);
+        } else if (sk === 'leap') {
+          // 真上へ大きく跳ぶ。振っている途中でも出せる（跳び斬り）
+          this.vel.y = Math.max(this.vel.y, Math.sqrt(2 * GRAVITY * S.height));
+          this.onGround = false;
+          this.invulnT = Math.max(this.invulnT, S.iframe);
           game.onSkill(this, sk);
         } else { // 回転斬り・飛ぶ斬撃は「特別な一振り」
           this.startSwing(w, sk, game);
@@ -201,7 +209,16 @@ class Fighter {
 
   // 斬撃の進み具合 0〜1（振っていなければ -1）
   get swingFrac() { return this.swingT < 0 ? -1 : this.swingT / this.swingDur; }
-  get parrying() { return this.guard && this.guardT < PARRY_WINDOW; }
+  get parrying() { return this.guard && this.guardT < (this.shield ? this.shield.parry : PARRY_WINDOW); }
+  // ガードで防げる正面の広さ（向きの内積のしきい値）
+  get guardArc() { return this.shield ? this.shield.arc : 0.4; }
+  // ガードで減らせる割合。kind: 'melee' | 'wave' | 'bullet'
+  guardReduce(kind) {
+    const w = this.weapon, s = this.shield;
+    if (kind === 'bullet') return s ? s.bullet : (w.kind === 'melee' ? w.guard * 0.75 : 0);
+    if (w.kind === 'melee') return Math.min(0.95, w.guard + (s ? s.add : 0));
+    return s ? s.guard : 0;
+  }
 }
 
 Object.assign(DA, { Fighter, emptyInput, FIGHTER: { RADIUS, HEIGHT, EYE, MAX_HP, WALK, RUN, SWING_HIT } });

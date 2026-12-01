@@ -50,7 +50,7 @@ function followPath(bot, B, game, goal, dt, inp) {
 
 function think(bot, game, dt) {
   const B = bot.brain, d = B.d, inp = B.inp;
-  inp.mx = 0; inp.mz = 0; inp.jump = false; inp.sprint = false; inp.fire = false; inp.alt = false; inp.reload = false; inp.switchTo = -1; inp.skill = null;
+  inp.mx = 0; inp.mz = 0; inp.jump = false; inp.sprint = false; inp.fire = false; inp.alt = false; inp.reload = false; inp.switchTo = -1; inp.skill = null; inp.shield = false;
   inp.yaw = bot.yaw; inp.pitch = bot.pitch;
   B.noise += dt;
   B.forceNavT -= dt;
@@ -140,6 +140,11 @@ function think(bot, game, dt) {
           else inp.fire = !B.prevFire; // 単発は押して離す
         }
       } else if (bot.ammo[bot.slot] < w.mag * 0.5) inp.reload = true;
+      if (bot.shield && los && t.weapon.kind === 'gun' && (bot.reloadT > 0 || (bot.hp < 45 && t.fireCd > 0))) {
+        B.shieldHold = Math.max(B.shieldHold || 0, 0.6);
+      }
+      B.shieldHold = (B.shieldHold || 0) - dt;
+      if (B.shieldHold > 0) { inp.shield = true; inp.fire = false; }
     } else {
       // 近接：ジグザグに詰めて斬る
       const reach = w.reach + 0.3;
@@ -169,7 +174,11 @@ function think(bot, game, dt) {
         else if (cd.wave <= 0 && los && dist > 6 && dist < S.wave.range * 0.8 && facingErr < 0.08 && Math.random() < p * 1.5) inp.skill = 'wave';
       }
       // 撃たれている・斬られそうでガードしていないときは横へ回避
-      if (!inp.skill && cd.dodge <= 0 && threat && !inp.alt && Math.random() < p * 3) { inp.skill = 'dodge'; inp.mx = B.strafe; inp.mz = 0; }
+      // 高い所の相手へは跳躍で飛び乗る。撃たれそうなときも跳んでかわす
+      if (!inp.skill && cd.leap <= 0) {
+        if (dy > 1.5 && dy < 4.5 && dist < 6 && Math.random() < p * 6) { inp.skill = 'leap'; inp.mz = 1; }
+        else if (threat && !inp.alt && t.weapon.kind === 'gun' && Math.random() < p * 2) inp.skill = 'leap';
+      }
     }
   }
   B.wasNav = navigating;

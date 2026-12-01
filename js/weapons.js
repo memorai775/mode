@@ -64,9 +64,17 @@ const SKILLS = {
   dash:  { key: 'E', name: '突進斬り', desc: '前方へ高速で突進し、通り道の敵を斬る', cd: 5, dist: 9, time: 0.24, dmgMul: 1.0 },
   spin:  { key: 'F', name: '回転斬り', desc: '周囲360°をまとめて斬る', cd: 8, dmgMul: 0.85, durMul: 1.3 },
   wave:  { key: 'R', name: '飛ぶ斬撃', desc: '斬撃を前方へ飛ばす（約30m）', cd: 6, dmgMul: 0.6, speed: 38, range: 30 },
-  dodge: { key: 'C', name: '回避ステップ', desc: '移動方向へ素早く跳び、一瞬無敵', cd: 2.5, dist: 5, time: 0.2, iframe: 0.28 },
+  leap:  { key: 'C', name: '跳躍', desc: '真上へ大きく跳ぶ（空中でも出せる）', cd: 4, height: 4.5, iframe: 0.25 },
 };
-const SKILL_ORDER = ['dash', 'spin', 'wave', 'dodge'];
+const SKILL_ORDER = ['dash', 'spin', 'wave', 'leap'];
+
+// 盾（左手）。guard: 銃を持っているときの軽減率、add: 剣のガードへの上乗せ、bullet: 正面の弾の軽減率
+// parry: パリィ受付時間、arc: 防げる正面の広さ（小さいほど広い）、move: 移動速度、guardMove: 構えているときの移動速度
+const SHIELDS = {
+  none:    { name: 'なし', desc: '盾を持たない。身軽に動ける。' },
+  buckler: { name: 'バックラー', desc: '小さく軽い円盾。パリィの受付時間が長い。', guard: 0.55, add: 0.15, bullet: 0.75, parry: 0.35, arc: 0.4, move: 0.97, guardMove: 0.6 },
+  tower:   { name: 'タワーシールド', desc: '身を隠せる大盾。正面の弾をほぼ防ぐが重く、パリィは難しい。', guard: 0.9, add: 0.25, bullet: 0.95, parry: 0.15, arc: 0.15, move: 0.88, guardMove: 0.45 },
+};
 
 const COLORS = ['#4f7fb8', '#a83a36', '#c4952e', '#55774a', '#6a5a86', '#2a2d32'];
 const SENS = { min: 0.2, max: 3, step: 0.05 };
@@ -139,7 +147,7 @@ function randomConfig(kind, rnd) {
   return cfg;
 }
 
-const api = { WEAPONS, PARTS, COLORS, SENS, SKILLS, SKILL_ORDER, defaultParts, makeConfig, defaultLoadout, buildStats, statBars, randomConfig };
+const api = { WEAPONS, PARTS, COLORS, SENS, SKILLS, SKILL_ORDER, SHIELDS, defaultParts, makeConfig, defaultLoadout, buildStats, statBars, randomConfig };
 root.DA = Object.assign(root.DA || {}, api);
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

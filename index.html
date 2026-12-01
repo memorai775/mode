@@ -148,6 +148,8 @@
   #lfoot .keys { color:var(--dim); font-size:13px; line-height:2; }
   #go { font-size:18px; padding:12px 48px; margin:0; letter-spacing:.2em; }
   #randomize { margin:12px 0 0; padding:6px 14px; font-size:13px; }
+  #shieldSel { margin-top:16px; border-top:1px solid var(--line); padding-top:4px; }
+  .sdesc { color:var(--dim); font-size:13px; margin-top:8px; }
   @media (max-width: 760px) {
     #lwrap { grid-template-columns:1fr; }
     #settings { grid-template-columns:1fr 1fr; }
@@ -203,6 +205,7 @@
       <div id="types"></div>
       <div id="desc"></div>
       <button class="btn" id="randomize">おまかせ</button>
+      <div id="shieldSel"></div>
     </div>
     <div class="card">
       <canvas id="preview" title="ドラッグで回転"></canvas>
@@ -221,7 +224,7 @@
       <div class="keys">
         <kbd>WASD</kbd> 移動 <kbd>マウス</kbd> 視点 <kbd>左クリック</kbd> 撃つ／斬る <kbd>右クリック</kbd> 構える／ガード<br>
         <kbd>1</kbd><kbd>2</kbd><kbd>Q</kbd><kbd>ホイール</kbd> 持ち替え <kbd>R</kbd> リロード <kbd>Space</kbd> ジャンプ <kbd>Shift</kbd> ダッシュ <kbd>Tab</kbd> 順位<br>
-        剣のスキル：<kbd>E</kbd> 突進斬り <kbd>F</kbd> 回転斬り <kbd>R</kbd> 飛ぶ斬撃 <kbd>C</kbd> 回避ステップ
+        剣のスキル：<kbd>E</kbd> 突進斬り <kbd>F</kbd> 回転斬り <kbd>R</kbd> 飛ぶ斬撃 <kbd>C</kbd> 跳躍 ・ 盾：<kbd>V</kbd> で構える
       </div>
       <button class="btn primary" id="go">出撃 DEPLOY</button>
     </div>

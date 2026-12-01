@@ -141,6 +141,31 @@ function buildSword(s) {
   return g;
 }
 
+// 盾：原点が持ち手、表面が -Z を向く
+function buildShieldMesh(type, color) {
+  const g = new THREE.Group();
+  const face = metal(0x4a4e55, 0.4, 0.55), rimMat = metal(0x2a2c30, 0.5, 0.4), accent = glowMat(color);
+  if (type === 'buckler') {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 28), face);
+    disc.rotation.x = Math.PI / 2; disc.position.z = -0.06;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.025, 8, 28), rimMat);
+    rim.position.z = -0.06;
+    const boss = new THREE.Mesh(new THREE.SphereGeometry(0.08, 14, 10), accent);
+    boss.scale.z = 0.6; boss.position.z = -0.09;
+    g.add(disc, rim, boss);
+  } else if (type === 'tower') {
+    g.add(box(0.62, 1.0, 0.05, face, 0, 0.12, -0.07));
+    g.add(box(0.66, 0.05, 0.07, rimMat, 0, 0.62, -0.07));
+    g.add(box(0.66, 0.05, 0.07, rimMat, 0, -0.38, -0.07));
+    g.add(box(0.05, 1.0, 0.07, rimMat, -0.33, 0.12, -0.07));
+    g.add(box(0.05, 1.0, 0.07, rimMat, 0.33, 0.12, -0.07));
+    g.add(box(0.06, 0.8, 0.02, accent, 0, 0.1, -0.1));          // 縦の帯
+    g.add(box(0.3, 0.03, 0.02, new THREE.MeshBasicMaterial({ color: 0x0b0c0d }), 0, 0.5, -0.1)); // のぞき窓
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
 // ファイター（人型）。前方は -Z
 function buildFighterMesh(color) {
   const g = new THREE.Group();
@@ -209,5 +234,5 @@ function buildNameTag(name, color) {
   return tag;
 }
 
-Object.assign(DA, { buildWeaponMesh, buildFighterMesh, buildNameTag });
+Object.assign(DA, { buildWeaponMesh, buildShieldMesh, buildFighterMesh, buildNameTag });
 })(window.DA);

@@ -90,7 +90,8 @@ const sfx = {
   switchW() { tone(260, 0.06, 'triangle', 0.08); },
   death() { tone(300, 0.6, 'sawtooth', 0.12, 0.25); },
   dash(v) { noise(0.3, 0.3 * v, 900); tone(220, 0.25, 'sawtooth', 0.06 * v, 2.2); },
-  dodge(v) { noise(0.15, 0.2 * v, 1800); },
+  leap(v) { noise(0.25, 0.22 * v, 700); tone(160, 0.25, 'triangle', 0.08 * v, 2.5); },
+  shieldHit(v) { tone(380, 0.18, 'square', 0.08 * v, 0.7); noise(0.08, 0.2 * v, 900); },
   wave(v) { noise(0.35, 0.22 * v, 3000); tone(600, 0.3, 'triangle', 0.06 * v, 0.5); },
   skillReady() { tone(880, 0.06, 'triangle', 0.05); },
 };
@@ -202,6 +203,13 @@ function makeFighterView(f) {
   scene.add(mesh);
   f.view = { mesh, weapons: f.weapons.map(w => DA.buildWeaponMesh(w)), tag: null, flash: 0 };
   f.view.weapons.forEach(wm => { wm.rotation.x = -Math.PI / 2; wm.visible = false; mesh.userData.armR.userData.hand.add(wm); });
+  if (f.shield) {
+    const sm = DA.buildShieldMesh(f.shieldType, f.weapons[0].color);
+    sm.rotation.x = -Math.PI / 2; // 腕の向きに合わせる
+    sm.position.y = 0.1;
+    mesh.userData.armL.userData.hand.add(sm);
+    f.view.shield = sm;
+  }
   if (f !== player) {
     f.view.tag = DA.buildNameTag(f.name, f.color);
     scene.add(f.view.tag);
@@ -254,6 +262,10 @@ function poseFighter(f, dt) {
     wm.rotateX(0.9);
     armL.rotation.x = 0.4;
   }
+  if (f.shield) {
+    if (f.guard) armL.rotation.set(Math.PI / 2 + f.pitch * 0.5, 0.35, 0); // 盾を正面に
+    else if (w.kind !== 'gun') armL.rotation.set(0.5, 0, -0.15);
+  }
   if (v.tag) {
     v.tag.position.set(f.pos.x, f.pos.y + 2.15, f.pos.z);
     v.tag.quaternion.copy(camera.quaternion);
@@ -270,8 +282,15 @@ const vmFlash = new THREE.PointLight(0xffd27a, 0, 6);
 viewRoot.add(vmFlash);
 const flashMesh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
 flashMesh.visible = false;
+let shieldVM = null;
 function buildViewModels() {
   viewModels.forEach(m => viewRoot.remove(m));
+  if (shieldVM) { viewRoot.remove(shieldVM); shieldVM = null; }
+  if (player.shield) {
+    shieldVM = DA.buildShieldMesh(player.shieldType, player.weapons[0].color);
+    shieldVM.traverse(o => { if (o.isMesh) { o.castShadow = false; o.material = o.material.clone(); o.material.transparent = true; } });
+    viewRoot.add(shieldVM);
+  }
   viewModels = player.weapons.map(w => {
     const m = DA.buildWeaponMesh(w);
     if (w.kind === 'gun') m.scale.setScalar(0.75);
@@ -309,7 +328,6 @@ function poseViewModel(dt) {
     px = 0.32; py = -0.34; pz = -0.5; rx = 0.9; ry = 0.15; rz = -0.35;
     if (f.guard) { px = 0.12; py = -0.2; pz = -0.65; rx = 0.35; ry = 1.25; rz = 0.25; }
     else if (f.dashT > 0) { px = 0.12; py = -0.24; pz = -0.8; rx = 0.05; ry = 0.05; rz = -0.6; } // 突き
-    else if (f.dodgeT > 0) { px = 0.4; py = -0.45; pz = -0.45; rx = 0.6; ry = 0.4; rz = -0.6; }
     else if (f.swingT >= 0 && f.swingKind === 'spin') { // 右から左へ大きく一周
       const k = f.swingFrac;
       px = Math.cos(k * Math.PI * 2) * 0.35; py = -0.3; pz = -0.55; rx = 0.25; ry = 1.4 - k * 2.8; rz = 0.9;
@@ -334,6 +352,20 @@ function poseViewModel(dt) {
   m.rotation.order = 'YXZ';
   m.position.set(px + swayX, py + bob - sw * 0.4, pz);
   m.rotation.set(rx + swayY, ry, rz);
+
+  // 盾：構えると左前に出る。大盾は向こうが透けて見えるように半透明
+  if (shieldVM) {
+    const tower = player.shieldType === 'tower';
+    const g = f.guard ? 1 : 0;
+    shieldVM.userData.k = lerp(shieldVM.userData.k || 0, g, Math.min(1, dt * 16));
+    const k = shieldVM.userData.k;
+    shieldVM.visible = f.alive && !(f.aiming && w.zoom >= 3);
+    if (tower) shieldVM.position.set(lerp(-0.66, -0.22, k), lerp(-1.0, -0.3, k), lerp(-0.6, -0.62, k));
+    else shieldVM.position.set(lerp(-0.46, -0.14, k), lerp(-0.6, -0.12, k), lerp(-0.5, -0.45, k));
+    shieldVM.rotation.set(lerp(0.3, 0, k), lerp(0.5, 0.15, k), 0);
+    const op = tower ? lerp(1, 0.45, k) : 1;
+    shieldVM.traverse(o => { if (o.isMesh) o.material.opacity = op; });
+  }
 
   // 銃口の光
   const muzzle = m.userData.muzzle;
@@ -379,7 +411,7 @@ const hooks = {
   onSkill(f, sk) {
     const v = volAt(f.pos);
     if (sk === 'dash') { sfx.dash(v); if (f === player) fovKick = 14; dashTrail(f); }
-    if (sk === 'dodge') { sfx.dodge(v); if (f === player) fovKick = 6; }
+    if (sk === 'leap') { sfx.leap(v); if (f === player) fovKick = 5; burst(new THREE.Vector3(f.pos.x, f.pos.y + 0.1, f.pos.z), 0xb8b4a8, 10, 4); }
   },
   launchWave(f) { spawnWave(f); sfx.wave(volAt(f.pos)); },
   // 突進中：体の前1.6m以内の敵を一度ずつ斬る
@@ -425,22 +457,23 @@ const hooks = {
 function damage(t, amount, attacker, opts) {
   if (!t.alive || t.invulnT > 0) return 'none';
   const point = opts.point || new THREE.Vector3(t.pos.x, t.pos.y + 1.2, t.pos.z);
-  if (t.guard && t.weapon.kind === 'melee') {
+  if (t.guard) {
     const dx = attacker.pos.x - t.pos.x, dz = attacker.pos.z - t.pos.z;
     const dl = Math.max(0.01, Math.hypot(dx, dz));
     const facing = (dx * -Math.sin(t.yaw) + dz * -Math.cos(t.yaw)) / dl;
-    if (facing > 0.4) { // 正面からの攻撃
+    if (facing > t.guardArc) { // 正面からの攻撃（盾があると広く守れる）
       if (opts.melee && t.parrying) { // パリィ：ダメージなしで相手がよろめく
         attacker.staggerT = 0.9; attacker.swingT = -1;
         burst(point, 0xffffff, 18, 6); burst(point, t.weapon.color, 10, 5);
+        if (t === player) shake = 0.1;
         sfx.parry();
         if (t === player) flashMsg('パリィ！', 0.7);
         if (attacker === player) flashMsg('弾かれた！', 0.7);
         return 'parry';
       }
-      amount *= 1 - t.weapon.guard * (opts.melee || opts.wave ? 1 : 0.75);
+      amount *= 1 - t.guardReduce(opts.melee ? 'melee' : opts.wave ? 'wave' : 'bullet');
       burst(point, 0xffe9a8, 8, 5);
-      sfx.clash(volAt(t.pos));
+      if (t.shield) sfx.shieldHit(volAt(t.pos)); else sfx.clash(volAt(t.pos));
       t.vel.x -= dx / dl * 2; t.vel.z -= dz / dl * 2;
     }
   }
@@ -550,7 +583,7 @@ function updateHud() {
   ui.weapon.textContent = w.name;
   if (w.kind === 'gun') {
     ui.ammo.textContent = f.ammo[f.slot]; ui.ammoMax.textContent = '/ ' + w.mag;
-    ui.ammoHint.textContent = f.reloadT > 0 ? 'リロード中…' : '右クリック：構える ・ R：リロード';
+    ui.ammoHint.textContent = f.guard ? '盾を構えている（撃てない）' : f.reloadT > 0 ? 'リロード中…' : '右クリック：構える ・ R：リロード' + (f.shield ? ' ・ V：盾' : '');
   } else {
     ui.ammo.textContent = '⚔'; ui.ammoMax.textContent = '';
     ui.ammoHint.textContent = f.guard ? (f.parrying ? 'パリィ受付中！' : 'ガード中') : '右クリック：ガード（出した瞬間はパリィ）';
@@ -623,13 +656,15 @@ document.addEventListener('keydown', e => {
   if (e.code === 'KeyR') { pl.reload = true; pl.skill = 'wave'; } // 剣のときは飛ぶ斬撃
   if (e.code === 'KeyE') pl.skill = 'dash';
   if (e.code === 'KeyF') pl.skill = 'spin';
-  if (e.code === 'KeyC') pl.skill = 'dodge';
+  if (e.code === 'KeyC') pl.skill = 'leap';
+  if (e.code === 'KeyV') pl.shieldKey = true;
   if (e.code === 'Tab') { e.preventDefault(); ui.board.innerHTML = renderBoard(); ui.board.style.display = 'block'; }
   if (e.code === 'Space') e.preventDefault();
 });
 document.addEventListener('keyup', e => {
   keys[e.code] = false;
   if (e.code === 'Tab') ui.board.style.display = 'none';
+  if (e.code === 'KeyV') pl.shieldKey = false;
 });
 document.addEventListener('wheel', e => { if (match.running && !match.paused) pl.switchTo = player.slot ? 0 : 1; }, { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -665,6 +700,7 @@ function playerInput() {
   inp.reload = pl.reload; inp.switchTo = pl.switchTo;
   inp.yaw = pl.yaw; inp.pitch = pl.pitch;
   inp.skill = pl.skill;
+  inp.shield = !!pl.shieldKey;
   pl.firePressed = false; pl.reload = false; pl.switchTo = -1; pl.skill = null;
   return inp;
 }
@@ -678,7 +714,7 @@ function startMatch(opts) {
   effects.splice(0).forEach(fx => scene.remove(fx.obj));
   ui.feed.innerHTML = '';
 
-  player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: '#5a8fc8', loadout: opts.loadout });
+  player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
   fighters = [player];
   const rnd = Math.random;
   for (let i = 0; i < opts.bots; i++) {
@@ -686,7 +722,9 @@ function startMatch(opts) {
     const r = rnd();
     const lo = r < 0.6 ? [DA.randomConfig('gun'), DA.randomConfig('melee')] : r < 0.8 ? [DA.randomConfig('melee'), DA.randomConfig('melee')] : [DA.randomConfig('gun'), DA.randomConfig('gun')];
     if (rnd() < 0.35) lo.reverse();
-    const b = new DA.Fighter({ id: i + 1, name: BOT_NAMES[i % BOT_NAMES.length], color: BOT_COLORS[i % BOT_COLORS.length], loadout: lo, isBot: true });
+    const sr = rnd();
+    const b = new DA.Fighter({ id: i + 1, name: BOT_NAMES[i % BOT_NAMES.length], color: BOT_COLORS[i % BOT_COLORS.length], loadout: lo, isBot: true,
+      shield: sr < 0.3 ? 'buckler' : sr < 0.45 ? 'tower' : 'none' });
     b.brain = DA.AI.createBrain(opts.difficulty);
     fighters.push(b);
   }
@@ -706,7 +744,7 @@ function setPaused(p) {
   match.paused = p;
   ui.pause.style.display = p ? 'flex' : 'none';
   if (p) renderPauseSens();
-  if (p) { Object.keys(keys).forEach(k => keys[k] = false); pl.fire = pl.alt = false; }
+  if (p) { Object.keys(keys).forEach(k => keys[k] = false); pl.fire = pl.alt = pl.shieldKey = false; }
   else { lockPointer(); clock.getDelta(); }
 }
 function endMatch(winner) {
