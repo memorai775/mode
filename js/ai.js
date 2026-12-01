@@ -16,7 +16,8 @@ function createBrain(difficulty) {
     d: DIFF[difficulty] || DIFF.normal,
     target: null, retarget: 0, seenT: 0,
     strafe: Math.random() < 0.5 ? -1 : 1, strafeT: 0,
-    wander: null, stuckT: 0, lastPos: null, unstickT: 0,
+    wander: null, stuckT: 0, lastPos: null, unstickT: 0, forceNavT: 0,
+    path: null, pathT: 0, pathGoal: null,
     guardHold: 0, noise: Math.random() * 100,
     inp: DA.emptyInput(), prevFire: false,
   };
@@ -26,11 +27,33 @@ function hasLOS(game, a, b) {
   return game.world.segHit(a.pos.x, a.eyeY, a.pos.z, b.pos.x, b.pos.y + 1.2, b.pos.z) == null;
 }
 
+// 経路に沿って goal へ進む入力を作る。進む向き（ヨー）を返す。経路がなければ null
+function followPath(bot, B, game, goal, dt, inp) {
+  B.pathT -= dt;
+  if (!B.path || B.pathT <= 0 || !B.pathGoal || B.pathGoal.distanceTo(goal) > 3) {
+    B.path = game.world.findPath(bot.pos, goal);
+    B.pathT = 1.2 + Math.random() * 0.5;
+    B.pathGoal = goal.clone();
+  }
+  const path = B.path;
+  while (path && path.length && Math.hypot(path[0].x - bot.pos.x, path[0].z - bot.pos.z) < 0.8 && Math.abs(path[0].y - bot.pos.y) < 1) path.shift();
+  if (!path || !path.length) return null;
+  const wp = path[0];
+  const dx = wp.x - bot.pos.x, dz = wp.z - bot.pos.z, dl = Math.max(0.01, Math.hypot(dx, dz));
+  // 進む向き（ワールド）を、今の向きを基準にした前後・左右の入力に直す
+  const sf = Math.sin(bot.yaw), cf = Math.cos(bot.yaw);
+  inp.mz = (dx * -sf + dz * -cf) / dl;
+  inp.mx = (dx * cf + dz * -sf) / dl;
+  inp.sprint = true;
+  return Math.atan2(-dx, -dz);
+}
+
 function think(bot, game, dt) {
   const B = bot.brain, d = B.d, inp = B.inp;
   inp.mx = 0; inp.mz = 0; inp.jump = false; inp.sprint = false; inp.fire = false; inp.alt = false; inp.reload = false; inp.switchTo = -1;
   inp.yaw = bot.yaw; inp.pitch = bot.pitch;
   B.noise += dt;
+  B.forceNavT -= dt;
 
   // ---- 標的選び ----
   B.retarget -= dt;
@@ -50,9 +73,14 @@ function think(bot, game, dt) {
   const t = B.target;
 
   // ---- 引っかかり検出 ----
+  let navigating = false;
   B.stuckT += dt;
   if (B.stuckT > 0.8) {
-    if (B.lastPos && B.lastPos.distanceTo(bot.pos) < 0.6 && B.wantMove) { B.unstickT = 0.8; B.strafe *= -1; }
+    if (B.lastPos && B.lastPos.distanceTo(bot.pos) < 0.6 && B.wantMove) {
+      B.forceNavT = 3;          // まっすぐ進めないなら経路探索に切り替える
+      B.pathT = 0;
+      if (B.wasNav) { B.unstickT = 0.5; B.strafe *= -1; }
+    }
     B.lastPos = bot.pos.clone(); B.stuckT = 0;
   }
 
@@ -61,12 +89,13 @@ function think(bot, game, dt) {
 
   if (!t) {
     // 標的なし：うろつく
-    if (!B.wander || B.wander.distanceTo(bot.pos) < 2) B.wander = new THREE.Vector3((Math.random() * 2 - 1) * 24, 0, (Math.random() * 2 - 1) * 24);
-    desiredYaw = Math.atan2(-(B.wander.x - bot.pos.x), -(B.wander.z - bot.pos.z));
-    inp.mz = 1;
+    if (!B.wander || B.wander.distanceTo(bot.pos) < 2) B.wander = game.world.randomWalkable();
+    const y = followPath(bot, B, game, B.wander, dt, inp);
+    if (y == null) B.wander = null; else { desiredYaw = y; navigating = true; }
   } else {
     const dx = t.pos.x - bot.pos.x, dz = t.pos.z - bot.pos.z;
     const dist = Math.hypot(dx, dz);
+    const dy = t.pos.y - bot.pos.y;
     const los = hasLOS(game, bot, t);
     B.seenT = los ? B.seenT + dt : 0;
 
@@ -74,8 +103,8 @@ function think(bot, game, dt) {
     const kinds = bot.weapons.map(w => w.kind);
     const meleeSlot = kinds.indexOf('melee'), gunSlot = kinds.indexOf('gun');
     if (meleeSlot >= 0 && gunSlot >= 0) {
-      if (bot.slot === gunSlot && dist < 5 && bot.weapon.type !== 'shotgun') inp.switchTo = meleeSlot;
-      else if (bot.slot === meleeSlot && dist > 11 && bot.swingT < 0) inp.switchTo = gunSlot;
+      if (bot.slot === gunSlot && dist < 5 && Math.abs(dy) < 1.5 && bot.weapon.type !== 'shotgun') inp.switchTo = meleeSlot;
+      else if (bot.slot === meleeSlot && (dist > 11 || (Math.abs(dy) > 2 && los)) && bot.swingT < 0) inp.switchTo = gunSlot;
     }
     const w = bot.weapon;
 
@@ -91,39 +120,48 @@ function think(bot, game, dt) {
     B.strafeT -= dt;
     if (B.strafeT <= 0) { B.strafeT = 0.8 + Math.random() * 1.5; if (Math.random() < 0.5) B.strafe *= -1; }
 
+    // 見えない・高さが違う（近接）・引っかかった → 経路探索で近づく
+    const needNav = B.forceNavT > 0 || !los || (w.kind === 'melee' && Math.abs(dy) > 1.2);
+    if (needNav) {
+      const y = followPath(bot, B, game, t.pos, dt, inp);
+      if (y != null) { navigating = true; if (!los) desiredYaw = y; }
+    }
+
     if (w.kind === 'gun') {
-      const pref = PREF_RANGE[w.type] || 15;
-      if (!los) { inp.mz = 1; inp.sprint = dist > 10; }
-      else {
+      if (!navigating && los) {
+        const pref = PREF_RANGE[w.type] || 15;
         inp.mz = dist > pref + 3 ? 1 : dist < pref - 4 ? -1 : 0;
         inp.mx = B.strafe * (w.type === 'sniper' ? 0.5 : 1);
+      }
+      if (los) {
         inp.alt = w.type === 'sniper' || (dist > 14 && w.type !== 'shotgun');
         if (B.seenT > d.react && facingErr < d.fireConf + w.aimSpread * 2 && dist < w.range) {
           if (w.auto) inp.fire = true;
           else inp.fire = !B.prevFire; // 単発は押して離す
         }
-      }
-      if (!los && bot.ammo[bot.slot] < w.mag * 0.5) inp.reload = true;
+      } else if (bot.ammo[bot.slot] < w.mag * 0.5) inp.reload = true;
     } else {
       // 近接：ジグザグに詰めて斬る
       const reach = w.reach + 0.3;
-      if (dist > reach) {
-        inp.mz = 1; inp.sprint = dist > 4;
-        inp.mx = los && dist > 5 ? B.strafe * 0.6 : 0;
-      } else {
-        inp.mx = B.strafe * 0.5;
-        inp.mz = dist < reach * 0.6 ? -0.5 : 0;
+      if (!navigating) {
+        if (dist > reach) {
+          inp.mz = 1; inp.sprint = dist > 4;
+          inp.mx = dist > 5 ? B.strafe * 0.6 : 0;
+        } else {
+          inp.mx = B.strafe * 0.5;
+          inp.mz = dist < reach * 0.6 ? -0.5 : 0;
+        }
       }
-      // 相手の斬撃を読んでガード
+      // 相手の攻撃を読んでガード
       const threat = t.alive && ((t.weapon.kind === 'melee' && t.swingT >= 0 && dist < t.weapon.reach + 1.2) ||
                                  (t.weapon.kind === 'gun' && t.fireCd > 0 && los && dist < 20 && t.weapon.dmg * t.weapon.pellets > 30));
       if (threat && B.guardHold <= 0 && bot.swingT < 0 && Math.random() < d.guardChance * dt * 8) B.guardHold = 0.35 + Math.random() * 0.4;
       B.guardHold -= dt;
       if (B.guardHold > 0) inp.alt = true;
-      else if (dist <= reach && facingErr < 0.5 && B.seenT > d.react * 0.6 && !(t.guard && Math.random() < 0.6)) inp.fire = true;
+      else if (dist <= reach && Math.abs(dy) < 1.5 && facingErr < 0.5 && B.seenT > d.react * 0.6 && !(t.guard && Math.random() < 0.6)) inp.fire = true;
     }
-    if (t.pos.y > bot.pos.y + 0.8 && dist < 6) inp.jump = Math.random() < 0.05;
   }
+  B.wasNav = navigating;
 
   if (B.unstickT > 0) { B.unstickT -= dt; inp.mx = B.strafe; inp.mz = 0.3; inp.jump = Math.random() < 0.1; }
 

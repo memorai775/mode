@@ -85,12 +85,15 @@ class Fighter {
     this.vel.y -= GRAVITY * dt;
 
     const world = game.world;
+    const wasGround = this.onGround;
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
     world.pushOut(this.pos, RADIUS, this.pos.y);
     this.pos.y += this.vel.y * dt;
     const gy = world.groundAt(this.pos.x, this.pos.z, RADIUS * 0.7, this.pos.y);
-    if (this.pos.y <= gy) { this.pos.y = gy; this.vel.y = 0; this.onGround = true; } else this.onGround = false;
+    if (this.pos.y <= gy) { this.pos.y = gy; this.vel.y = 0; this.onGround = true; }
+    else if (wasGround && this.vel.y <= 0 && this.pos.y - gy < 0.6) { this.pos.y = gy; this.vel.y = 0; this.onGround = true; } // 坂や段差を下るときは地面に吸着
+    else this.onGround = false;
     const lim = world.ARENA - 1 - RADIUS;
     this.pos.x = Math.max(-lim, Math.min(lim, this.pos.x));
     this.pos.z = Math.max(-lim, Math.min(lim, this.pos.z));

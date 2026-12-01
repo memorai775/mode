@@ -23,11 +23,11 @@ const skyMat = new THREE.ShaderMaterial({
   vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 p; void main(){ float h = clamp(p.y * 1.6 + 0.05, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.7)), 1.0); }',
 });
-const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 24, 12), skyMat);
+const sky = new THREE.Mesh(new THREE.SphereGeometry(320, 24, 12), skyMat);
 scene.add(sky);
 scene.background = new THREE.Color(0xd6d3c8);
-scene.fog = new THREE.Fog(0xc9c7bd, 30, 110);
-const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.03, 200);
+scene.fog = new THREE.Fog(0xc9c7bd, 50, 190);
+const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.03, 500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 scene.add(new THREE.HemisphereLight(0xc8d2dc, 0x4e4a42, 0.6));
@@ -35,8 +35,12 @@ const sun = new THREE.DirectionalLight(0xffd9a8, 1.1);
 sun.position.set(40, 22, 12); // 夕方寄りの低い日差しで長い影
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 120 });
-scene.add(sun);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, far: 160 });
+scene.add(sun, sun.target);
+const SUN_OFFSET = new THREE.Vector3(40, 22, 12).normalize().multiplyScalar(70);
+// 広いマップでも影がくっきりするよう、影の範囲をプレイヤーの周りに追従させる
+function followSun(x, z) { sun.target.position.set(x, 0, z); sun.position.set(x + SUN_OFFSET.x, SUN_OFFSET.y, z + SUN_OFFSET.z); }
+followSun(0, 0);
 
 const world = DA.createWorld(scene, renderer);
 
@@ -629,7 +633,7 @@ document.getElementById('pauseSens').addEventListener('input', e => {
 
 // ---------- メインループ ----------
 const clock = new THREE.Clock();
-let shake = 0;
+let shake = 0, camY = 0;
 function update(dt) {
   match.time += dt;
   for (const f of fighters) {
@@ -658,9 +662,10 @@ function updateEffects(dt) {
 
 // 待機画面：アリーナをゆっくり回る
 function idleCamera() {
-  const t = performance.now() * 0.00006;
-  camera.position.set(Math.sin(t) * 22, 9, Math.cos(t) * 22);
-  camera.rotation.set(-0.35, t, 0);
+  const t = performance.now() * 0.00005;
+  camera.position.set(Math.sin(t) * 46, 20, Math.cos(t) * 46);
+  camera.rotation.set(-0.4, t, 0);
+  followSun(0, 0);
   camera.fov = BASE_FOV; camera.updateProjectionMatrix();
 }
 
@@ -674,7 +679,11 @@ function loop() {
     const f = player;
     shake = Math.max(0, shake - dt);
     const sh = shake * 0.15;
-    camera.position.set(f.pos.x + (Math.random() - 0.5) * sh, f.eyeY + Math.sin(bobT) * 0.035 * Math.min(1, Math.hypot(f.vel.x, f.vel.z) / 6), f.pos.z + (Math.random() - 0.5) * sh);
+    // 段差を上ったときに視点がガクッとしないよう、上方向だけ滑らかに
+    const eyeTarget = f.eyeY;
+    camY = (eyeTarget > camY && eyeTarget - camY < 1) ? camY + (eyeTarget - camY) * Math.min(1, dt * 14) : eyeTarget;
+    camera.position.set(f.pos.x + (Math.random() - 0.5) * sh, camY + Math.sin(bobT) * 0.035 * Math.min(1, Math.hypot(f.vel.x, f.vel.z) / 6), f.pos.z + (Math.random() - 0.5) * sh);
+    followSun(f.pos.x, f.pos.z);
     camera.rotation.set(f.pitch + f.recoil * 0.025 + (f.staggerT > 0 ? Math.sin(match.time * 30) * 0.02 : 0), f.yaw, 0);
     if (!f.alive) { camera.position.y = f.pos.y + 0.5; camera.rotation.z = 0.4; }
     const zoom = f.aiming ? f.weapon.zoom : 1;
@@ -690,5 +699,5 @@ function loop() {
 }
 loop();
 
-DA.game = { startMatch, setPaused, quitMatch, lockPointer, get player() { return player; }, get fighters() { return fighters; }, match, pl };
+DA.game = { startMatch, setPaused, quitMatch, lockPointer, world, hooks, get player() { return player; }, get fighters() { return fighters; }, match, pl };
 })(window.DA);
