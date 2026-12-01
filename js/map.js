@@ -345,18 +345,61 @@ function buildOffice() {
   // ---- ビルの外：入口の植え込み・低い壁・車・木 ----
   add(q, -3, -17.5, 1.6, 1, 0.9, C.plant); add(q, -14, -17.5, 1.6, 1, 0.9, C.plant);
   add(q, -26, -6, 0.7, 4, 1.2, C.half); add(q, -26, -20, 4, 0.7, 1.2, C.half); add(q, -10, -24, 4, 0.7, 1.2, C.half);
-  add(q, -34, -30, 3, 3, 1.6, C.desk); add(q, -42, -12, 0.7, 4, 1.2, C.half);
+  add(q, -34, -30, 3, 3, 1.6, C.desk); add(q, -30, -46, 0.7, 4, 1.2, C.half);
   const car = (x, z, axis, color) => {
     add(q, x, z, axis === 'x' ? 4.2 : 1.8, axis === 'x' ? 1.8 : 4.2, 1.0, color);
     add(q, x, z, axis === 'x' ? 2.2 : 1.6, axis === 'x' ? 1.6 : 2.2, 0.55, C.glass, 1.0);
   };
   car(-30, -12, 'z', C.car1); car(-18, -30, 'x', C.car2);
   const tree = (x, z) => { add(q, x, z, 0.5, 0.5, 3.0, C.trunk); add(q, x, z, 2.8, 2.8, 2.0, C.leaf, 2.4); };
-  tree(-40, -22); tree(-22, -42); tree(-48, -40);
+  tree(-40, -22); tree(-22, -42); tree(-52, -24);
+
+  // ---- 周りの建物：倉庫（平屋・大）、小さな2階建て、店（平屋） ----
+  // floors=2 のときは北の壁ぞいに階段を置き、2階の床に階段の穴をあける
+  function annex(cx, cz, w, d, floors, H, color, open1, open2) {
+    const walls = (y0, o) => {
+      side(q, 'x', cz - d / 2 + T / 2, cx - w / 2, cx + w / 2, y0, H, color, o.n || []);
+      side(q, 'x', cz + d / 2 - T / 2, cx - w / 2, cx + w / 2, y0, H, color, o.s || []);
+      side(q, 'z', cx - w / 2 + T / 2, cz - d / 2 + T, cz + d / 2 - T, y0, H, color, o.w || []);
+      side(q, 'z', cx + w / 2 - T / 2, cz - d / 2 + T, cz + d / 2 - T, y0, H, color, o.e || []);
+    };
+    walls(0, open1);
+    if (floors < 2) { add(q, cx, cz, w + 0.4, d + 0.4, 0.3, C.roof, H); return; }
+    const y1 = H + 0.3, n = 10, depth = 0.62, sw = 1.4;
+    const hx0 = cx - w / 2 + T, sx0 = hx0 + 0.3, hx1 = sx0 + n * depth;
+    const hz0 = cz - d / 2 + T, hz1 = hz0 + sw;
+    for (let i = 1; i <= n; i++) add(q, sx0 + (i - 0.5) * depth, hz0 + sw / 2, depth, sw, (y1 / n) * i, C.stair);
+    const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+    add(q, cx, (hz1 + z1) / 2, w, z1 - hz1, 0.3, C.slab, H);                 // 2階の床（穴の南側）
+    add(q, (x0 + hx0) / 2, (z0 + hz1) / 2, hx0 - x0, hz1 - z0, 0.3, C.slab, H); // 西の壁の上
+    add(q, (hx1 + x1) / 2, (z0 + hz1) / 2, x1 - hx1, hz1 - z0, 0.3, C.slab, H); // 穴の東側
+    add(q, (hx0 + hx1) / 2, (z0 + hz0) / 2, hx1 - hx0, hz0 - z0, 0.3, C.slab, H); // 北の壁の上
+    add(q, (hx0 + hx1) / 2, hz1 + 0.05, hx1 - hx0, 0.1, 1.0, C.rail, y1);     // 穴の手すり
+    walls(y1, open2);
+    add(q, cx, cz, w + 0.4, d + 0.4, 0.3, C.roof, y1 + H);
+  }
+  annex(-40, -41, 14, 10, 1, 4.0, 0x8a8172, { s: [D(-3, 3.2), Wn(3.5)], e: [D(0)], n: [Wn(-3), Wn(3)], w: [Wn(0)] });
+  annex(-12, -40, 10, 8, 2, 3.0, 0x9c8f7e, { s: [D(1.5), Wn(-2.5)], e: [Wn(0)], w: [Wn(0)], n: [Wn(2)] },
+                                           { s: [Wn(-2.5), Wn(2.5)], e: [Wn(0)], w: [Wn(0)], n: [Wn(-2.5), Wn(2.5)] });
+  annex(-44, -10, 8, 10, 1, 3.0, 0x7d8a6e, { e: [D(-1.5)], s: [Wn(0)], n: [Wn(0)], w: [Wn(-2.5), Wn(2.5)] });
+  add(q, -46, -12, 1, 3, 1.0, C.desk);                                         // 店の棚
+
+  // ---- 建物の中の出現地点（左上の区画。前後左右に写す）----
+  const spawnQ = [
+    [-11, 0, -11.5],   // 中央のビル 1階の小部屋
+    [-14, 3.5, -12.5], // 2階の会議室
+    [-10.5, 7.0, -12], // 3階の北の部屋
+    [-40, 0, -41],     // 倉庫
+    [-9, 0, -38.5],    // 小さな2階建ての1階
+    [-12, 3.3, -38.5], // 同じく2階
+    [-43, 0, -8],      // 店
+  ];
+  const spawns = [];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const [x, y, z] of spawnQ) spawns.push({ x: sx < 0 ? x : -x, y, z: sz < 0 ? z : -z });
 
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     for (const b of q) boxes.push(Object.assign({}, b, { x: sx < 0 ? b.x : -b.x, z: sz < 0 ? b.z : -b.z }));
-  return { ARENA, boxes, ramps, variant: 'office', floors: L.concat([ROOF]) };
+  return { ARENA, boxes, ramps, variant: 'office', floors: L.concat([ROOF]), spawns };
 }
 
 // ---------- 当たり判定 ----------
@@ -514,9 +557,16 @@ function segCylinder(ax, ay, az, bx, by, bz, px, py, pz, radius, height) {
 }
 
 // 出現地点：外周の2つの輪の上。チーム戦では x<0 がチーム0、x>0 がチーム1
-function spawnPoints(col, rand) {
+function spawnPoints(col, rand, extra) {
   rand = rand || Math.random;
   const pts = [];
+  for (const e of extra || []) {
+    const hs = col.standHeights(e.x, e.z);
+    const p = { x: e.x, z: e.z };
+    col.pushOut(p, 0.6, e.y);
+    const ok = hs.some(h => Math.abs(h - e.y) < 0.05) && Math.hypot(p.x - e.x, p.z - e.z) < 1e-6 && col.ceilingAt(e.x, e.z, 0.4, e.y) > e.y + 1.9;
+    if (ok) pts.push({ x: e.x, y: e.y, z: e.z, indoor: true });
+  }
   for (let a = 0; a < 24; a++) {
     const ang = (a / 24) * Math.PI * 2, r = a % 2 ? 47 : 33;
     let x = Math.cos(ang) * r, z = Math.sin(ang) * r;

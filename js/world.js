@@ -90,18 +90,20 @@ function createWorld(scene, renderer, variant) {
   const { colliders, ramps, rampHeight, clearAt, surfaceAt, pushOut, groundAt, ceilingAt, segHit } = col;
 
   // ---------- 出現地点（チーム戦では左右に分かれる） ----------
-  const spawns = DA.spawnPoints(col).map(p => new THREE.Vector3(p.x, 0, p.z));
+  // 出現地点：外周＋マップが用意した屋内の点（オフィスビルだけ）
+  const spawns = DA.spawnPoints(col, null, map.spawns).map(p => new THREE.Vector3(p.x, p.y || 0, p.z));
+  // 敵から遠い候補の上位3割の中からランダムに選ぶ（毎回同じ場所や、奥まった場所ばかりにならないように）
   function pickSpawn(others, team) {
     const list = team === 0 || team === 1 ? spawns.filter(s => (team === 0 ? s.x < -5 : s.x > 5)) : spawns;
-    let best = list[0], bestD = -1;
-    for (const s of list) {
+    const scored = list.map(s => {
       let d = Infinity;
       for (const o of others) d = Math.min(d, s.distanceTo(o));
-      d += Math.random() * 10;
-      if (d > bestD) { bestD = d; best = s; }
-    }
-    return best.clone();
+      return [d, s];
+    }).sort((a, b) => b[0] - a[0]);
+    const top = scored.slice(0, Math.max(3, Math.ceil(scored.length * 0.3)));
+    return top[(Math.random() * top.length) | 0][1].clone();
   }
+
 
   // ---------- ボット用の経路探索（1m グリッド + A*。1マスに複数の床を持てる） ----------
   // 地面・2階・3階・屋上のように床が重なる場所でも、床ごとに「歩ける点（ノード）」を作る
