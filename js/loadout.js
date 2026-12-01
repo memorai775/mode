@@ -25,9 +25,9 @@ const pr = new THREE.WebGLRenderer({ canvas: pc, antialias: true, alpha: true })
 pr.setPixelRatio(Math.min(devicePixelRatio, 2));
 const ps = new THREE.Scene();
 const pcam = new THREE.PerspectiveCamera(35, 1, 0.01, 50);
-ps.add(new THREE.HemisphereLight(0xffffff, 0xb49a78, 1.0));
+ps.add(new THREE.HemisphereLight(0xd8dde4, 0x3a362f, 0.9));
 const pl = new THREE.DirectionalLight(0xffffff, 1.2); pl.position.set(2, 3, 2); ps.add(pl);
-const rim = new THREE.DirectionalLight(0xfff0d0, 0.6); rim.position.set(-3, 1, -2); ps.add(rim);
+const rim = new THREE.DirectionalLight(0xffc27a, 0.7); rim.position.set(-3, 1, -2); ps.add(rim);
 const holder = new THREE.Group();
 ps.add(holder);
 let previewMesh = null, dragging = false, lastX = 0, spin = 0.6, rotY = -0.6;

@@ -59,7 +59,7 @@ const PARTS = {
   ],
 };
 
-const COLORS = ['#2f80ed', '#e5484d', '#f5a524', '#2fa36b', '#8e4ec6', '#2b2f38'];
+const COLORS = ['#4f7fb8', '#a83a36', '#c4952e', '#55774a', '#6a5a86', '#2a2d32'];
 const SENS = { min: 0.2, max: 3, step: 0.05 };
 
 function defaultParts(type) {

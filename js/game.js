@@ -4,7 +4,7 @@
 
 const F = DA.FIGHTER;
 const BOT_NAMES = ['ジン', 'カエデ', 'ロウ', 'ミラ', 'ソウ', 'レン', 'ハク', 'ユキ'];
-const BOT_COLORS = ['#ff5470', '#ffd166', '#6dff9c', '#b388ff', '#ff9f43', '#f78fb3', '#7bed9f', '#a29bfe'];
+const BOT_COLORS = ['#b8504a', '#c69a3e', '#6f9a5e', '#8a78ae', '#c47a3c', '#a8607a', '#4f8f86', '#7a86a8'];
 const BASE_FOV = 75;
 
 // ---------- 描画の準備 ----------
@@ -19,20 +19,20 @@ const scene = new THREE.Scene();
 // 昼の空（上は青、地平線は白っぽいグラデーション）
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color(0x4a9be8) }, bottom: { value: new THREE.Color(0xe8f3fb) } },
+  uniforms: { top: { value: new THREE.Color(0x5d7894) }, bottom: { value: new THREE.Color(0xd6d3c8) } },
   vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 p; void main(){ float h = clamp(p.y * 1.6 + 0.05, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.7)), 1.0); }',
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 24, 12), skyMat);
 scene.add(sky);
-scene.background = new THREE.Color(0xe8f3fb);
-scene.fog = new THREE.Fog(0xe8f3fb, 45, 130);
+scene.background = new THREE.Color(0xd6d3c8);
+scene.fog = new THREE.Fog(0xc9c7bd, 30, 110);
 const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.03, 200);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xdfefff, 0x9c8462, 0.65));
-const sun = new THREE.DirectionalLight(0xfff1d6, 0.95);
-sun.position.set(25, 40, 15);
+scene.add(new THREE.HemisphereLight(0xc8d2dc, 0x4e4a42, 0.6));
+const sun = new THREE.DirectionalLight(0xffd9a8, 1.1);
+sun.position.set(40, 22, 12); // 夕方寄りの低い日差しで長い影
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 120 });
@@ -116,7 +116,7 @@ function slashFx(f) {
   const arc = THREE.MathUtils.degToRad(w.arc);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(w.reach * 0.35, w.reach, 24, 1, Math.PI / 2 - arc / 2, arc),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })
   );
   ring.rotation.x = -Math.PI / 2;
   const tilt = new THREE.Group();
@@ -129,7 +129,7 @@ function slashFx(f) {
   g.add(tilt);
   addFx(g, 0.22, fx => {
     const k = fx.life / fx.max;
-    ring.material.opacity = 0.55 * k;
+    ring.material.opacity = 0.35 * k;
     g.scale.setScalar(1 + (1 - k) * 0.15);
     if (fx.life <= 0) ring.geometry.dispose();
   });
@@ -468,6 +468,7 @@ function updateHud() {
   const f = player, w = f.weapon;
   ui.hp.textContent = Math.ceil(f.hp);
   ui.hpfill.style.width = f.hp + '%';
+  ui.hpfill.style.background = f.hp < 35 ? 'var(--danger)' : '';
   ui.weapon.textContent = w.name;
   if (w.kind === 'gun') {
     ui.ammo.textContent = f.ammo[f.slot]; ui.ammoMax.textContent = '/ ' + w.mag;
@@ -567,7 +568,7 @@ function startMatch(opts) {
   effects.splice(0).forEach(fx => scene.remove(fx.obj));
   ui.feed.innerHTML = '';
 
-  player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: '#4fd1ff', loadout: opts.loadout });
+  player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: '#5a8fc8', loadout: opts.loadout });
   fighters = [player];
   const rnd = Math.random;
   for (let i = 0; i < opts.bots; i++) {
@@ -589,7 +590,7 @@ function startMatch(opts) {
   ui.death.style.display = 'none';
   setPaused(false);
   updateSlots();
-  flashMsg('FIGHT!', 1.2);
+  flashMsg('ENGAGE', 1.2);
 }
 function setPaused(p) {
   match.paused = p;

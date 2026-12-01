@@ -10,10 +10,10 @@ function createWorld(scene, renderer) {
   // 床（グリッドはキャンバステクスチャ）
   const gc = document.createElement('canvas'); gc.width = gc.height = 128;
   const gx = gc.getContext('2d');
-  // 明るい石畳
-  gx.fillStyle = '#cfc3a8'; gx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 260; i++) { gx.fillStyle = `rgba(90,70,40,${Math.random() * 0.08})`; gx.fillRect(Math.random() * 128, Math.random() * 128, 3, 3); }
-  gx.strokeStyle = '#b3a380'; gx.lineWidth = 3; gx.strokeRect(0, 0, 128, 128);
+  // コンクリートの床（汚れと目地）
+  gx.fillStyle = '#8b8c88'; gx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 420; i++) { gx.fillStyle = Math.random() < 0.5 ? `rgba(40,40,36,${Math.random() * 0.1})` : `rgba(255,255,250,${Math.random() * 0.06})`; gx.fillRect(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 4, 2 + Math.random() * 4); }
+  gx.strokeStyle = '#6a6b67'; gx.lineWidth = 2; gx.strokeRect(0, 0, 128, 128);
   const gridTex = new THREE.CanvasTexture(gc);
   gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping;
   gridTex.repeat.set(ARENA / 2, ARENA / 2);
@@ -31,20 +31,20 @@ function createWorld(scene, renderer) {
     colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top: h, mesh: m });
   }
 
-  const WALL = 0xf1ebdf;
+  const WALL = 0x9a9a94;
   addBox(0, -ARENA, ARENA * 2 + 2, 2, 6, WALL);
   addBox(0, ARENA, ARENA * 2 + 2, 2, 6, WALL);
   addBox(-ARENA, 0, 2, ARENA * 2, 6, WALL);
   addBox(ARENA, 0, 2, ARENA * 2, 6, WALL);
 
   // 中央の高台と四隅の柱（左右対称で対戦向き）
-  addBox(0, 0, 6, 6, 1.2, 0xe3a774);
+  addBox(0, 0, 6, 6, 1.2, 0x76746c);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    addBox(sx * 12, sz * 12, 2, 2, 5, 0xd9775b);
-    addBox(sx * 20, sz * 6, 5, 1.5, 2.2, 0x8dbfa8);
-    addBox(sx * 6, sz * 20, 1.5, 5, 2.2, 0x8dbfa8);
-    addBox(sx * 24, sz * 24, 4, 4, 1.4, 0xe3a774);
-    addBox(sx * 5, sz * 9, 2.5, 1.2, 1.1, 0x7fb0d6);
+    addBox(sx * 12, sz * 12, 2, 2, 5, 0x5e615e);
+    addBox(sx * 20, sz * 6, 5, 1.5, 2.2, 0x59664f);
+    addBox(sx * 6, sz * 20, 1.5, 5, 2.2, 0x59664f);
+    addBox(sx * 24, sz * 24, 4, 4, 1.4, 0x7f5640);
+    addBox(sx * 5, sz * 9, 2.5, 1.2, 1.1, 0x6c7480);
   }
   // 再現性のある乱数で小さな遮蔽物
   let seed = 11;
@@ -53,7 +53,7 @@ function createWorld(scene, renderer) {
     const x = (rnd() * 2 - 1) * 27, z = (rnd() * 2 - 1) * 27;
     if (Math.hypot(x, z) < 6) continue;
     const w = 1.2 + rnd() * 2.5, d = 1.2 + rnd() * 2.5, h = 1 + rnd() * 2.2;
-    addBox(x, z, w, d, h, [0xf2c57c, 0x8dbfa8, 0xe88d67, 0x7fb0d6, 0xf3eee4][Math.floor(rnd() * 5)]);
+    addBox(x, z, w, d, h, [0x7d7f7a, 0x59664f, 0x7f5640, 0x6c7480, 0x958f7e][Math.floor(rnd() * 5)]);
   }
 
   // 円柱（ファイター）を箱から押し出す

@@ -144,7 +144,7 @@ function buildSword(s) {
 // ファイター（人型）。前方は -Z
 function buildFighterMesh(color) {
   const g = new THREE.Group();
-  const suit = new THREE.MeshStandardMaterial({ color: 0x4a505c, metalness: 0.2, roughness: 0.7 });
+  const suit = new THREE.MeshStandardMaterial({ color: 0x33363b, metalness: 0.2, roughness: 0.8 });
   const plate = new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.4, emissive: new THREE.Color(color).multiplyScalar(0.15) });
   const visor = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.15, metalness: 0.6 });
 
@@ -190,7 +190,7 @@ function buildNameTag(name, color) {
   const x = c.getContext('2d');
   x.font = 'bold 30px system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif';
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.7)';
+  x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.8)';
   x.strokeText(name, 128, 32);
   x.fillStyle = color; x.fillText(name, 128, 32);
   const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false }));
