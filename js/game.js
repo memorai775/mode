@@ -905,6 +905,7 @@ function onNetMessage(m) {
       online.room = m.room;
       match.killTarget = m.killTarget;
       match.teams = !!m.teams;
+      useMap(m.map === 'town' ? 'town' : 'pvp'); // マップはルームを作った人の設定
       if (match.teams) { removeFighterView(player); makeFighterView(player); } // 自分の色をチーム色に
       respawn(player); // チーム戦なら自陣側から出る
       (m.players || []).forEach(addRemote);
@@ -1019,7 +1020,7 @@ function connectOnline(opts) {
   let ws;
   try { ws = new WebSocket(url); } catch (e) { netFailed('接続先のアドレスが正しくありません'); return; }
   online.ws = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', room: opts.online.room, name: opts.name, loadout: opts.loadout, shield: opts.shield, killTarget: opts.killTarget, teams: !!opts.teams }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', room: opts.online.room, name: opts.name, loadout: opts.loadout, shield: opts.shield, killTarget: opts.killTarget, teams: !!opts.teams, map: opts.map }));
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } onNetMessage(m); };
   ws.onclose = () => { if (!online.closing) netFailed(online.error || 'サーバーとの接続が切れました（サーバーが起動しているか、アドレスが正しいか確認してください）'); };
 }
@@ -1047,7 +1048,7 @@ function startMatch(opts) {
 
   closeOnline();
   practice.on = !!opts.practice; practice.hits = []; practice.last = null;
-  useMap(opts.online ? 'pvp' : practice.on ? 'range' : 'standard');
+  useMap(practice.on ? 'range' : opts.map === 'town' ? 'town' : opts.online ? 'pvp' : 'standard'); // アリーナはオンラインだと遮蔽物の多い版
   match.teams = !opts.practice && !!opts.teams;
   player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: match.teams ? TEAMS[0].color : '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
   player.team = 0;

@@ -28,9 +28,27 @@ function createWorld(scene, renderer, variant) {
   // ---------- マップの形（js/map.js）を描く ----------
   const mats = {};
   const mat = color => mats[color] || (mats[color] = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0 }));
+  // 同じ色の箱は1つの形にまとめて描く（描く回数を減らして軽くする）
+  const byColor = new Map();
   for (const b of map.boxes) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), mat(b.color));
-    m.position.set(b.x, b.h / 2, b.z);
+    const g = new THREE.BoxGeometry(b.w, b.h, b.d).toNonIndexed();
+    g.translate(b.x, (b.y0 || 0) + b.h / 2, b.z);
+    if (!byColor.has(b.color)) byColor.set(b.color, []);
+    byColor.get(b.color).push(g);
+  }
+  for (const [color, list] of byColor) {
+    const n = list.reduce((s, g) => s + g.attributes.position.count, 0);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+    let o = 0;
+    for (const g of list) {
+      pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+      o += g.attributes.position.count; g.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat(color));
     m.castShadow = m.receiveShadow = true;
     root.add(m);
   }
@@ -61,7 +79,7 @@ function createWorld(scene, renderer, variant) {
       }
     }
   }
-  const { colliders, ramps, rampHeight, clearAt, surfaceAt, pushOut, groundAt, segHit } = col;
+  const { colliders, ramps, rampHeight, clearAt, surfaceAt, pushOut, groundAt, ceilingAt, segHit } = col;
 
   // ---------- 出現地点（チーム戦では左右に分かれる） ----------
   const spawns = DA.spawnPoints(col).map(p => new THREE.Vector3(p.x, 0, p.z));
@@ -160,7 +178,7 @@ function createWorld(scene, renderer, variant) {
     root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
   }
 
-  return { ARENA, variant: map.variant, colliders, ramps, floor, pushOut, groundAt, segHit, pickSpawn, clearAt, findPath, randomWalkable, dispose };
+  return { ARENA, variant: map.variant, colliders, ramps, floor, pushOut, groundAt, ceilingAt, segHit, pickSpawn, clearAt, findPath, randomWalkable, dispose };
 }
 
 DA.createWorld = createWorld;

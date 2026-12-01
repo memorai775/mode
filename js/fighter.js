@@ -106,6 +106,10 @@ class Fighter {
     this.pos.z += this.vel.z * dt;
     world.pushOut(this.pos, RADIUS, this.pos.y);
     this.pos.y += this.vel.y * dt;
+    if (world.ceilingAt) { // 屋根や2階の床に頭をぶつけたら止まる
+      const ceil = world.ceilingAt(this.pos.x, this.pos.z, RADIUS * 0.7, this.pos.y - this.vel.y * dt);
+      if (this.pos.y + HEIGHT > ceil) { this.pos.y = ceil - HEIGHT; if (this.vel.y > 0) this.vel.y = 0; }
+    }
     const gy = world.groundAt(this.pos.x, this.pos.z, RADIUS * 0.7, this.pos.y);
     if (this.pos.y <= gy) { this.pos.y = gy; this.vel.y = 0; this.onGround = true; }
     else if (wasGround && this.vel.y <= 0 && this.pos.y - gy < 0.6) { this.pos.y = gy; this.vel.y = 0; this.onGround = true; } // 坂や段差を下るときは地面に吸着

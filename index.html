@@ -220,6 +220,7 @@
       <div id="settings">
         <label>対戦の種類<select id="mode"><option value="bots">ボット戦</option><option value="online">オンライン対戦</option><option value="practice">練習場（試し打ち）</option></select></label>
         <label>名前<input id="pname" maxlength="10"></label>
+        <label class="match">マップ<select id="map"><option value="arena">アリーナ</option><option value="town">市街地</option></select></label>
         <label class="match">ルール<select id="rule"><option value="ffa">個人戦</option><option value="team">チーム戦（青・赤）</option></select></label>
         <label class="onl">サーバー<input id="server" placeholder="例：192.168.0.10:3000" spellcheck="false"></label>
         <label class="onl">ルーム名<input id="room" maxlength="20" spellcheck="false"></label>
@@ -227,7 +228,7 @@
         <label class="match">勝利キル数<select id="kills"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="25">25</option></select></label>
         <label class="bot">ボットの強さ<select id="diff"><option value="easy">やさしい</option><option value="normal">ふつう</option><option value="hard">つよい</option></select></label>
         <p class="prc" id="practiceNote">動かない的・左右や前後に動く的・跳ねる的・ガードする剣士・シールドを張る的を撃って、武器の感触やダメージを確かめられます。的は倒しても1.5秒で復活します。武器を変えるときは Esc →「試合をやめて武器を変える」。</p>
-        <p id="onlineNote" class="onl">同じサーバー・同じルーム名の人どうしで対戦します（最大8人）。ルールと勝利キル数は、ルームを最初に作った人の設定になります。チーム戦の勝利キル数はチームの合計です。</p>
+        <p id="onlineNote" class="onl">同じサーバー・同じルーム名の人どうしで対戦します（最大8人）。マップ・ルール・勝利キル数は、ルームを最初に作った人の設定になります。チーム戦の勝利キル数はチームの合計です。</p>
       </div>
     </div>
     <div id="lfoot">

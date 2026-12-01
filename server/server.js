@@ -25,7 +25,8 @@ const SWING_HIT = 0.4, PARRY_WINDOW = 0.22;
 const COLORS = ['#5a8fc8', '#b8504a', '#c69a3e', '#6f9a5e', '#8a78ae', '#c47a3c', '#a8607a', '#4f8f86'];
 const TEAM_COLORS = ['#4f86c6', '#c0504a'];
 
-const col = M.createCollision(M.buildMap('pvp')); // オンライン対戦は遮蔽物の多いマップ
+// マップ：アリーナ（オンラインは遮蔽物の多い版）か市街地。ルームを作った人が選ぶ
+const COLS = { arena: M.createCollision(M.buildMap('pvp')), town: M.createCollision(M.buildMap('town')) };
 // 開発中のテスト用：1 にすると瞬間移動の検査を止める（本番では使わない）
 const DEV_TELEPORT = process.env.DEV_TELEPORT === '1';
 const now = () => Date.now();
@@ -67,7 +68,8 @@ const rooms = new Map();
 let nextId = 1;
 function getRoom(name, opts) {
   if (!rooms.has(name)) {
-    rooms.set(name, { name, players: new Map(), killTarget: Math.max(1, Math.min(50, opts.killTarget | 0 || 15)), teams: !!opts.teams,
+    const map = opts.map === 'town' ? 'town' : 'arena';
+    rooms.set(name, { name, map, col: COLS[map], players: new Map(), killTarget: Math.max(1, Math.min(50, opts.killTarget | 0 || 15)), teams: !!opts.teams,
       ended: false, restartTimer: null, projectiles: [], strikes: [] });
   }
   return rooms.get(name);
@@ -175,7 +177,7 @@ function meleeStrike(room, a, s) {
     if (dist - RADIUS > w.reach * (spin ? 1.15 : 1) + 0.3 || Math.abs(p.y - a.pos.y) > 1.6) continue; // 0.3 は通信のずれの余裕
     const ang = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / Math.max(0.01, dist)))) * 180 / Math.PI;
     if (!spin && dist > 0.9 && ang > w.arc / 2 + 15) continue;
-    if (col.segHit(a.pos.x, a.pos.y + 1.3, a.pos.z, p.x, p.y + 1.2, p.z) != null) continue;
+    if (room.col.segHit(a.pos.x, a.pos.y + 1.3, a.pos.z, p.x, p.y + 1.2, p.z) != null) continue;
     applyDamage(room, v, a, dmg, 'melee', { weapon: w.name });
   }
   if (s.kind === 'wave') spawnWave(room, a, w);
@@ -212,7 +214,7 @@ setInterval(() => {
     for (let i = room.projectiles.length - 1; i >= 0; i--) {
       const p = room.projectiles[i];
       const bx = p.x + p.vx * dt, by = p.y + p.vy * dt, bz = p.z + p.vz * dt;
-      let tHit = col.segHit(p.x, p.y, p.z, bx, by, bz), target = null, tp = null;
+      let tHit = room.col.segHit(p.x, p.y, p.z, bx, by, bz), target = null, tp = null;
       for (const v of room.players.values()) {
         if (v === p.owner || !v.alive || isAlly(room, v, p.owner)) continue;
         const q = posAt(v, t - p.rewind);
@@ -346,7 +348,7 @@ wss.on('connection', ws => {
     if (!me) {
       if (m.t !== 'hello') return;
       const roomName = clean(m.room, 20) || 'room1';
-      room = getRoom(roomName, { killTarget: m.killTarget, teams: m.teams });
+      room = getRoom(roomName, { killTarget: m.killTarget, teams: m.teams, map: m.map });
       if (room.players.size >= MAX_PLAYERS) { ws.send(JSON.stringify({ t: 'error', msg: 'このルームは満員です（最大8人）' })); ws.close(); return; }
       const others = [...room.players.values()];
       const used = new Set(others.map(p => p.color));
@@ -367,7 +369,7 @@ wss.on('connection', ws => {
       me.shield = me.shieldType === 'none' ? null : W.SHIELDS[me.shieldType];
       me.ammo = me.weapons.map(w => w.mag || 0);
       room.players.set(me.id, me);
-      ws.send(JSON.stringify({ t: 'welcome', id: me.id, color: me.color, team: me.team, teams: room.teams, room: room.name, killTarget: room.killTarget,
+      ws.send(JSON.stringify({ t: 'welcome', id: me.id, color: me.color, team: me.team, teams: room.teams, map: room.map, room: room.name, killTarget: room.killTarget,
         ended: room.ended, players: others.map(publicInfo) }));
       broadcast(room, { t: 'join', player: publicInfo(me) }, me.id);
       console.log(`[${room.name}] ${me.name} が参加（${room.players.size}人${room.teams ? '・チーム' + (team ? '赤' : '青') : ''}）`);
