@@ -96,7 +96,7 @@ const $ = id => document.getElementById(id);
 const ui = {
   hud: $('hud'), hp: $('hp'), hpfill: $('hpfill'), weapon: $('wname'), ammo: $('ammoNum'), ammoMax: $('ammoMax'), ammoHint: $('ammoHint'),
   slots: $('slots'), score: $('scoreTop'), feed: $('feed'), msg: $('msg'), dmg: $('dmg'), cross: $('crosshair'), hitmark: $('hitmark'),
-  scope: $('scope'), board: $('board'), death: $('death'), pause: $('pause'), result: $('result'), guardHint: $('guardHint'),
+  scope: $('scope'), reticle: $('reticle'), board: $('board'), death: $('death'), pause: $('pause'), result: $('result'), guardHint: $('guardHint'),
 };
 
 // ---------- エフェクト ----------
@@ -256,7 +256,7 @@ function poseViewModel(dt) {
     const ads = f.aiming ? 1 : 0;
     m.userData.ads = lerp(m.userData.ads || 0, ads, Math.min(1, dt * 14));
     const a = m.userData.ads;
-    px = lerp(0.2, 0, a); py = lerp(-0.19, -m.userData.sightY * 0.75, a); pz = lerp(-0.4, -0.3, a);
+    px = lerp(0.2, 0, a); py = lerp(-0.19, -m.userData.sightY * 0.75 - 0.075, a); pz = lerp(-0.4, -0.34, a);
     pz += f.recoil * 0.05; rx = f.recoil * 0.08;
     if (f.reloadT > 0) { const k = Math.sin((1 - f.reloadT / w.reload) * Math.PI); py -= k * 0.15; rx -= k * 0.7; rz = k * 0.3; }
     m.visible = m.visible && !(a > 0.9 && w.zoom >= 3);
@@ -312,9 +312,7 @@ const hooks = {
     const fwd = f.forward(new THREE.Vector3());
     const right = new THREE.Vector3(Math.cos(f.yaw), 0, -Math.sin(f.yaw));
     const up = new THREE.Vector3().crossVectors(right, fwd);
-    const moving = Math.hypot(f.vel.x, f.vel.z) > 1 ? 1.5 : 1;
-    const air = f.onGround ? 1 : 2;
-    const spread = (f.aiming ? w.aimSpread : w.spread) * moving * air;
+    const spread = f.spreadNow();
     let from = null;
     if (f === player) { // 弾の見た目は銃口から
       const vm = viewModels[f.slot];
@@ -481,7 +479,15 @@ function updateHud() {
     ui.ammo.textContent = '⚔'; ui.ammoMax.textContent = '';
     ui.ammoHint.textContent = f.guard ? (f.parrying ? 'パリィ受付中！' : 'ガード中') : '右クリック：ガード（出した瞬間はパリィ）';
   }
-  ui.cross.className = w.kind === 'melee' ? 'melee' : f.aiming ? 'aim' : '';
+  // 照準の開き＝今のブレ幅を画面上の距離に換算
+  const adsDone = f.aiming && (viewModels[f.slot] ? (viewModels[f.slot].userData.ads || 0) > 0.85 : true);
+  ui.cross.className = w.kind === 'melee' ? 'melee' : adsDone ? 'ads' : '';
+  if (w.kind === 'gun') {
+    const px = Math.tan(f.spreadNow()) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (innerHeight / 2);
+    ui.cross.style.setProperty('--gap', Math.max(5, Math.min(140, px + f.recoil * 6)).toFixed(1) + 'px');
+  }
+  const sight = w.parts && w.parts.sight;
+  ui.reticle.className = w.kind === 'gun' && adsDone && sight !== 'scope' ? sight : '';
   const rival = Math.max(0, ...fighters.filter(o => o !== player).map(o => o.kills));
   ui.score.innerHTML = `あなた <b>${player.kills}</b> ・ ライバル最高 <b>${rival}</b> ・ 目標 ${match.killTarget}キル`;
   if (ui.board.style.display === 'block') renderBoard();

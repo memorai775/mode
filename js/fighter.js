@@ -145,6 +145,16 @@ class Fighter {
     if (this.regenT > 4 && this.hp < MAX_HP) this.hp = Math.min(MAX_HP, this.hp + 12 * dt);
   }
 
+  // 今撃ったときの弾のブレ（ラジアン）。止まる < 歩く < 走る、空中はさらに大きい。構えると小さい
+  spreadNow() {
+    const w = this.weapon;
+    if (w.kind !== 'gun') return 0;
+    const sp = Math.hypot(this.vel.x, this.vel.z);
+    const move = sp < 1 ? 1 : sp > WALK * 1.15 ? 2 : 1.5;
+    const air = this.onGround ? 1 : 2;
+    return (this.aiming ? w.aimSpread : w.spread) * move * air;
+  }
+
   startReload(game) {
     if (this.reloadT > 0) return;
     this.reloadT = this.weapon.reload;
