@@ -1,0 +1,668 @@
+// ゲーム本体：描画、戦闘の判定、試合の進行、プレイヤー入力
+(function (DA) {
+'use strict';
+
+const F = DA.FIGHTER;
+const BOT_NAMES = ['ジン', 'カエデ', 'ロウ', 'ミラ', 'ソウ', 'レン', 'ハク', 'ユキ'];
+const BOT_COLORS = ['#ff5470', '#ffd166', '#6dff9c', '#b388ff', '#ff9f43', '#f78fb3', '#7bed9f', '#a29bfe'];
+const BASE_FOV = 75;
+
+// ---------- 描画の準備 ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070b14);
+scene.fog = new THREE.Fog(0x070b14, 25, 85);
+const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.03, 200);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xa8c6ff, 0x302040, 1.0));
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.1);
+sun.position.set(20, 40, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 120 });
+scene.add(sun);
+
+const world = DA.createWorld(scene, renderer);
+
+// ---------- 効果音（WebAudio で合成） ----------
+let ac = null;
+function ensureAudio() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+}
+function tone(freq, dur, type = 'square', vol = 0.15, slide = 0, delay = 0) {
+  if (!ac || vol < 0.004) return;
+  const t0 = ac.currentTime + delay;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t0 + dur);
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + dur);
+}
+function noise(dur, vol = 0.2, freq = 1200, delay = 0) {
+  if (!ac || vol < 0.004) return;
+  const t0 = ac.currentTime + delay;
+  const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 0.8;
+  g.gain.value = vol;
+  src.connect(f).connect(g).connect(ac.destination); src.start(t0);
+}
+// プレイヤーからの距離で音量を下げる
+const volAt = pos => player ? Math.max(0, 1 - pos.distanceTo(player.pos) / 45) : 1;
+const sfx = {
+  gun(w, v) {
+    if (w.type === 'sniper') { noise(0.35, 0.35 * v, 700); tone(160, 0.3, 'sawtooth', 0.12 * v, 0.3); }
+    else if (w.type === 'shotgun') { noise(0.3, 0.4 * v, 500); tone(110, 0.2, 'square', 0.1 * v, 0.4); }
+    else noise(0.09, (w.type === 'rifle' ? 0.22 : 0.28) * v, 1600);
+  },
+  swing(w, v) { noise(0.16 + w.swing * 0.1, 0.18 * v, 2600 - w.swing * 1200); },
+  clash(v) { tone(1800, 0.25, 'triangle', 0.12 * v, 0.6); tone(2400, 0.2, 'sine', 0.08 * v, 0.7); },
+  parry() { tone(1400, 0.4, 'triangle', 0.18, 1.5); tone(2100, 0.35, 'sine', 0.12, 1.3, 0.03); },
+  flesh(v) { noise(0.08, 0.25 * v, 400); },
+  hitmark() { tone(1100, 0.05, 'square', 0.06, 1.3); },
+  kill() { tone(700, 0.08, 'square', 0.1); tone(1050, 0.12, 'square', 0.1, 1, 0.07); },
+  hurt() { tone(130, 0.2, 'square', 0.15, 0.5); },
+  reload(v) { tone(320, 0.05, 'square', 0.07 * v); tone(520, 0.05, 'square', 0.07 * v, 1, 0.5); },
+  switchW() { tone(260, 0.06, 'triangle', 0.08); },
+  death() { tone(300, 0.6, 'sawtooth', 0.12, 0.25); },
+};
+
+// ---------- HUD ----------
+const $ = id => document.getElementById(id);
+const ui = {
+  hud: $('hud'), hp: $('hp'), hpfill: $('hpfill'), weapon: $('wname'), ammo: $('ammoNum'), ammoMax: $('ammoMax'), ammoHint: $('ammoHint'),
+  slots: $('slots'), score: $('scoreTop'), feed: $('feed'), msg: $('msg'), dmg: $('dmg'), cross: $('crosshair'), hitmark: $('hitmark'),
+  scope: $('scope'), board: $('board'), death: $('death'), pause: $('pause'), result: $('result'), guardHint: $('guardHint'),
+};
+
+// ---------- エフェクト ----------
+const effects = []; // {obj, life, max, update(fx,dt)}
+function addFx(obj, life, update) { scene.add(obj); effects.push({ obj, life, max: life, update }); }
+const pGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+function burst(pos, color, n, power = 8) {
+  const mat = new THREE.MeshBasicMaterial({ color });
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(pGeo, mat);
+    m.position.copy(pos);
+    const v = new THREE.Vector3((Math.random() - 0.5) * power, Math.random() * power * 0.8, (Math.random() - 0.5) * power);
+    addFx(m, 0.4 + Math.random() * 0.5, (fx, dt) => {
+      v.y -= 15 * dt; fx.obj.position.addScaledVector(v, dt);
+      if (fx.obj.position.y < 0.04) { fx.obj.position.y = 0.04; v.multiplyScalar(0.5); v.y *= -0.4; }
+    });
+  }
+}
+function slashFx(f) {
+  const w = f.weapon;
+  const arc = THREE.MathUtils.degToRad(w.arc);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(w.reach * 0.35, w.reach, 24, 1, Math.PI / 2 - arc / 2, arc),
+    new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  const tilt = new THREE.Group();
+  tilt.rotation.z = (f.swingCount % 2 ? 1 : -1) * 0.45;
+  tilt.add(ring);
+  const g = new THREE.Group();
+  g.rotation.order = 'YXZ';
+  g.rotation.set(f.pitch * 0.5, f.yaw, 0);
+  g.position.set(f.pos.x, f.pos.y + 1.3, f.pos.z);
+  g.add(tilt);
+  addFx(g, 0.22, fx => {
+    const k = fx.life / fx.max;
+    ring.material.opacity = 0.55 * k;
+    g.scale.setScalar(1 + (1 - k) * 0.15);
+    if (fx.life <= 0) ring.geometry.dispose();
+  });
+}
+
+// ---------- 弾 ----------
+const projectiles = [];
+const tracerGeo = new THREE.BoxGeometry(0.03, 0.03, 1);
+function spawnProjectile(owner, origin, dir, w, visualFrom) {
+  const mesh = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: 0.9 }));
+  const len = Math.min(3, w.speed / 60);
+  mesh.scale.z = len;
+  scene.add(mesh);
+  projectiles.push({ owner, pos: origin.clone(), vel: dir.clone().multiplyScalar(w.speed), life: w.range / w.speed, w, mesh, len,
+    vis: visualFrom ? visualFrom.clone().sub(origin) : new THREE.Vector3() });
+}
+
+// ---------- ファイター ----------
+let fighters = [];
+let player = null;
+let settings = null;
+const match = { running: false, paused: false, over: false, killTarget: 15, time: 0 };
+
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
+
+function makeFighterView(f) {
+  const mesh = DA.buildFighterMesh(f.color);
+  scene.add(mesh);
+  f.view = { mesh, weapons: f.weapons.map(w => DA.buildWeaponMesh(w)), tag: null, flash: 0 };
+  f.view.weapons.forEach(wm => { wm.rotation.x = -Math.PI / 2; wm.visible = false; mesh.userData.armR.userData.hand.add(wm); });
+  if (f !== player) {
+    f.view.tag = DA.buildNameTag(f.name, f.color);
+    scene.add(f.view.tag);
+  } else mesh.visible = false;
+}
+function removeFighterView(f) {
+  if (!f.view) return;
+  scene.remove(f.view.mesh);
+  if (f.view.tag) scene.remove(f.view.tag);
+}
+
+// 三人称の見た目（ボット）
+function poseFighter(f, dt) {
+  const v = f.view, m = v.mesh, u = m.userData;
+  m.visible = f.alive && f !== player;
+  if (v.tag) v.tag.visible = f.alive;
+  if (!m.visible) return;
+  m.position.copy(f.pos);
+  m.rotation.y = f.yaw;
+  const sp = Math.hypot(f.vel.x, f.vel.z);
+  const sw = Math.sin(f.walkT) * Math.min(1, sp / 6) * 0.7;
+  u.legs[0].rotation.x = sw; u.legs[1].rotation.x = -sw;
+  u.head.rotation.x = f.pitch * 0.6;
+  v.weapons.forEach((wm, i) => wm.visible = i === f.slot);
+  const w = f.weapon, arm = u.armR, armL = u.armL;
+  arm.rotation.set(0, 0, 0); armL.rotation.set(0, 0, 0);
+  const wm = v.weapons[f.slot];
+  wm.rotation.set(-Math.PI / 2, 0, 0);
+  if (w.kind === 'gun') {
+    arm.rotation.x = Math.PI / 2 + f.pitch - f.recoil * 0.15;
+    armL.rotation.x = Math.PI / 2 + f.pitch; armL.rotation.y = -0.5;
+  } else if (f.guard) {
+    arm.rotation.set(Math.PI / 2 + 0.3, 0, -0.2);
+    wm.rotation.set(-Math.PI / 2, 0, 0); wm.rotateY(Math.PI / 2); wm.rotateX(0.4);
+    armL.rotation.set(Math.PI / 2, -0.4, 0);
+  } else if (f.swingT >= 0) {
+    const k = f.swingFrac, hit = F.SWING_HIT;
+    const side = f.swingCount % 2 ? 1 : -1;
+    let a;
+    if (k < hit * 0.8) a = -(k / (hit * 0.8));              // 振りかぶる
+    else if (k < hit + 0.15) a = -1 + 2 * ((k - hit * 0.8) / (hit * 0.2 + 0.15)); // 斬る
+    else a = 1 - (k - hit - 0.15) / (1 - hit - 0.15);       // 戻す
+    arm.rotation.set(Math.PI / 2 + 0.6 - Math.abs(a) * 0.3, a * 1.2 * side, 0);
+    wm.rotateX(0.3);
+  } else {
+    arm.rotation.x = 0.9; // 剣を前に構える
+    wm.rotateX(0.9);
+    armL.rotation.x = 0.4;
+  }
+  if (v.tag) {
+    v.tag.position.set(f.pos.x, f.pos.y + 2.15, f.pos.z);
+    v.tag.quaternion.copy(camera.quaternion);
+    v.tag.userData.fill.scale.x = 0.8 * Math.max(0, f.hp / F.MAX_HP);
+    v.tag.userData.fill.material.color.set(f.hp > 50 ? 0x6dff9c : f.hp > 25 ? 0xffd166 : 0xff5470);
+  }
+}
+
+// ---------- 一人称の武器（ビューモデル） ----------
+const viewRoot = new THREE.Group();
+camera.add(viewRoot);
+let viewModels = [];
+const vmFlash = new THREE.PointLight(0xffd27a, 0, 6);
+viewRoot.add(vmFlash);
+const flashMesh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
+flashMesh.visible = false;
+function buildViewModels() {
+  viewModels.forEach(m => viewRoot.remove(m));
+  viewModels = player.weapons.map(w => {
+    const m = DA.buildWeaponMesh(w);
+    if (w.kind === 'gun') m.scale.setScalar(0.75);
+    m.traverse(o => { if (o.isMesh) { o.castShadow = false; } });
+    m.visible = false;
+    viewRoot.add(m);
+    return m;
+  });
+}
+let bobT = 0, swayX = 0, swayY = 0;
+const lerp = THREE.MathUtils.lerp;
+function poseViewModel(dt) {
+  const f = player, w = f.weapon, m = viewModels[f.slot];
+  viewModels.forEach((vm, i) => vm.visible = i === f.slot && f.alive);
+  if (!m) return;
+  const sp = Math.hypot(f.vel.x, f.vel.z);
+  if (f.onGround) bobT += dt * sp * 1.4;
+  const bob = Math.sin(bobT) * 0.012 * Math.min(1, sp / 6);
+  swayX = lerp(swayX, 0, Math.min(1, dt * 8)); swayY = lerp(swayY, 0, Math.min(1, dt * 8));
+  const sw = Math.max(0, f.switchT) / 0.35; // 持ち替え中は下から出てくる
+  let px, py, pz, rx = 0, ry = 0, rz = 0;
+  if (w.kind === 'gun') {
+    const ads = f.aiming ? 1 : 0;
+    m.userData.ads = lerp(m.userData.ads || 0, ads, Math.min(1, dt * 14));
+    const a = m.userData.ads;
+    px = lerp(0.2, 0, a); py = lerp(-0.19, -m.userData.sightY * 0.75, a); pz = lerp(-0.4, -0.3, a);
+    pz += f.recoil * 0.05; rx = f.recoil * 0.08;
+    if (f.reloadT > 0) { const k = Math.sin((1 - f.reloadT / w.reload) * Math.PI); py -= k * 0.15; rx -= k * 0.7; rz = k * 0.3; }
+    m.visible = m.visible && !(a > 0.9 && w.zoom >= 3);
+    const s = w.zoom >= 3 && a > 0.9;
+    ui.scope.style.opacity = s ? 1 : 0;
+  } else {
+    ui.scope.style.opacity = 0;
+    // 待機：右下で剣先を斜め上に
+    px = 0.32; py = -0.34; pz = -0.5; rx = 0.9; ry = 0.15; rz = -0.35;
+    if (f.guard) { px = 0.12; py = -0.2; pz = -0.65; rx = 0.35; ry = 1.25; rz = 0.25; }
+    else if (f.swingT >= 0) {
+      const k = f.swingFrac, hit = F.SWING_HIT;
+      const side = f.swingCount % 2 ? 1 : -1; // 右から左、左から右と交互に斬る
+      if (k < hit) { // 振りかぶる
+        const a = k / hit;
+        px = lerp(0.32, 0.45 * side, a); py = lerp(-0.34, -0.05, a); rx = lerp(0.9, 1.3, a); ry = lerp(0.15, -0.9 * side, a); rz = lerp(-0.35, -0.9 * side, a);
+      } else if (k < hit + 0.18) { // 斬り抜ける
+        const a = (k - hit) / 0.18;
+        px = lerp(0.45 * side, -0.45 * side, a); py = lerp(-0.05, -0.35, a); pz = -0.6;
+        rx = lerp(1.3, 0.1, a); ry = lerp(-0.9 * side, 1.3 * side, a); rz = lerp(-0.9 * side, 0.6 * side, a);
+      } else { // 戻す
+        const a = (k - hit - 0.18) / (1 - hit - 0.18);
+        px = lerp(-0.45 * side, 0.32, a); py = lerp(-0.35, -0.34, a); pz = lerp(-0.6, -0.5, a);
+        rx = lerp(0.1, 0.9, a); ry = lerp(1.3 * side, 0.15, a); rz = lerp(0.6 * side, -0.35, a);
+      }
+    }
+  }
+  m.rotation.order = 'YXZ';
+  m.position.set(px + swayX, py + bob - sw * 0.4, pz);
+  m.rotation.set(rx + swayY, ry, rz);
+
+  // 銃口の光
+  const muzzle = m.userData.muzzle;
+  if (player.view.flash > 0 && w.kind === 'gun') {
+    muzzle.getWorldPosition(_v); viewRoot.worldToLocal(_v);
+    vmFlash.position.copy(_v); vmFlash.intensity = 3;
+    flashMesh.position.copy(_v); flashMesh.visible = true;
+    if (!flashMesh.parent) viewRoot.add(flashMesh);
+  } else { vmFlash.intensity = 0; flashMesh.visible = false; }
+  player.view.flash -= dt;
+}
+
+// ---------- 戦闘の判定 ----------
+const hooks = {
+  world,
+  get fighters() { return fighters; },
+  onSwitch(f) { if (f === player) { sfx.switchW(); updateSlots(); } },
+  onReload(f) { sfx.reload(volAt(f.pos)); },
+  onSwing(f) { sfx.swing(f.weapon, volAt(f.pos)); slashFx(f); },
+  fireGun(f) {
+    const w = f.weapon;
+    const eye = _v.set(f.pos.x, f.eyeY, f.pos.z).clone();
+    const fwd = f.forward(new THREE.Vector3());
+    const right = new THREE.Vector3(Math.cos(f.yaw), 0, -Math.sin(f.yaw));
+    const up = new THREE.Vector3().crossVectors(right, fwd);
+    const moving = Math.hypot(f.vel.x, f.vel.z) > 1 ? 1.5 : 1;
+    const air = f.onGround ? 1 : 2;
+    const spread = (f.aiming ? w.aimSpread : w.spread) * moving * air;
+    let from = null;
+    if (f === player) { // 弾の見た目は銃口から
+      const vm = viewModels[f.slot];
+      if (vm) { vm.updateMatrixWorld(true); from = vm.userData.muzzle.getWorldPosition(new THREE.Vector3()); }
+    } else if (f.view) {
+      f.view.mesh.updateMatrixWorld(true);
+      from = f.view.weapons[f.slot].userData.muzzle.getWorldPosition(new THREE.Vector3());
+    }
+    for (let i = 0; i < w.pellets; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
+      const dir = fwd.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+      spawnProjectile(f, eye, dir, w, from);
+    }
+    if (f.view) f.view.flash = 0.05;
+    sfx.gun(w, f === player ? 1 : volAt(f.pos) * 0.8);
+  },
+  meleeStrike(f) {
+    const w = f.weapon;
+    const fx = -Math.sin(f.yaw), fz = -Math.cos(f.yaw);
+    let hitAny = false;
+    for (const t of fighters) {
+      if (t === f || !t.alive) continue;
+      const dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist - F.RADIUS > w.reach || Math.abs(t.pos.y - f.pos.y) > 1.6) continue;
+      const ang = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / Math.max(0.01, dist))));
+      if (dist > 0.9 && THREE.MathUtils.radToDeg(ang) > w.arc / 2 + 10) continue;
+      if (world.segHit(f.pos.x, f.pos.y + 1.3, f.pos.z, t.pos.x, t.pos.y + 1.2, t.pos.z) != null) continue;
+      const res = damage(t, w.dmg, f, { melee: true, point: new THREE.Vector3(t.pos.x - dx / dist * 0.3, t.pos.y + 1.2, t.pos.z - dz / dist * 0.3) });
+      if (res !== 'parry') { // ノックバック
+        t.vel.x += (dx / Math.max(dist, 0.01)) * (3 + w.dmg / 15);
+        t.vel.z += (dz / Math.max(dist, 0.01)) * (3 + w.dmg / 15);
+      }
+      hitAny = true;
+    }
+    if (hitAny && f === player) shake = 0.12;
+  },
+};
+
+// ガード判定つきのダメージ処理
+function damage(t, amount, attacker, opts) {
+  if (!t.alive || t.invulnT > 0) return 'none';
+  const point = opts.point || new THREE.Vector3(t.pos.x, t.pos.y + 1.2, t.pos.z);
+  if (t.guard && t.weapon.kind === 'melee') {
+    const dx = attacker.pos.x - t.pos.x, dz = attacker.pos.z - t.pos.z;
+    const dl = Math.max(0.01, Math.hypot(dx, dz));
+    const facing = (dx * -Math.sin(t.yaw) + dz * -Math.cos(t.yaw)) / dl;
+    if (facing > 0.4) { // 正面からの攻撃
+      if (opts.melee && t.parrying) { // パリィ：ダメージなしで相手がよろめく
+        attacker.staggerT = 0.9; attacker.swingT = -1;
+        burst(point, 0xffffff, 18, 6); burst(point, t.weapon.color, 10, 5);
+        sfx.parry();
+        if (t === player) flashMsg('パリィ！', 0.7);
+        if (attacker === player) flashMsg('弾かれた！', 0.7);
+        return 'parry';
+      }
+      amount *= 1 - t.weapon.guard * (opts.melee ? 1 : 0.75);
+      burst(point, 0xffe9a8, 8, 5);
+      sfx.clash(volAt(t.pos));
+      t.vel.x -= dx / dl * 2; t.vel.z -= dz / dl * 2;
+    }
+  }
+  amount = Math.round(amount);
+  t.hp -= amount;
+  t.regenT = 0;
+  if (amount > 0) { burst(point, 0xff4466, opts.melee ? 10 : 4, 5); sfx.flesh(volAt(t.pos) * 0.8); }
+  if (attacker === player && amount > 0) showHitmark(opts.headshot);
+  if (t === player && amount > 0) { hurtFlash(); sfx.hurt(); }
+  if (t.hp <= 0) kill(t, attacker, opts);
+  return 'hit';
+}
+
+function kill(t, attacker, opts) {
+  t.alive = false; t.hp = 0; t.deaths++;
+  t.respawnT = 3;
+  attacker.kills++;
+  burst(new THREE.Vector3(t.pos.x, t.pos.y + 1.1, t.pos.z), t.color, 30, 9);
+  sfx.death();
+  const how = opts.melee ? '⚔' : opts.headshot ? '◎' : '▸';
+  addFeed(`<b style="color:${attacker.color}">${attacker.name}</b> ${how} <span style="color:${attacker.weapon.color}">${attacker.weapon.name}</span> <b style="color:${t.color}">${t.name}</b>`);
+  if (attacker === player) { sfx.kill(); flashMsg(`${t.name} を倒した`, 1.2); }
+  if (t === player) {
+    ui.death.innerHTML = `<b>やられた！</b><br><span style="color:${attacker.color}">${attacker.name}</span> の ${attacker.weapon.name}<br><small id="respawnT"></small>`;
+    ui.death.style.display = 'block';
+  }
+  if (attacker.kills >= match.killTarget) endMatch(attacker);
+}
+
+function respawn(f) {
+  const p = world.pickSpawn(fighters.filter(o => o !== f && o.alive).map(o => o.pos));
+  f.pos.copy(p);
+  f.yaw = Math.atan2(p.x, p.z); // 中央を向く
+  f.pitch = 0;
+  f.reset();
+  f.alive = true;
+  if (f === player) { ui.death.style.display = 'none'; pl.yaw = f.yaw; pl.pitch = 0; updateSlots(); }
+}
+
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    const a = p.pos, b = _v2.copy(p.pos).addScaledVector(p.vel, dt);
+    let tHit = world.segHit(a.x, a.y, a.z, b.x, b.y, b.z);
+    let target = null;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const l2 = dx * dx + dz * dz;
+    for (const f of fighters) {
+      if (f === p.owner || !f.alive) continue;
+      // 線分と円柱の当たり（水平面で最近点を求める）
+      let t = l2 > 1e-9 ? ((f.pos.x - a.x) * dx + (f.pos.z - a.z) * dz) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const cx = a.x + dx * t - f.pos.x, cz = a.z + dz * t - f.pos.z;
+      const r = F.RADIUS * 0.9;
+      if (cx * cx + cz * cz > r * r) continue;
+      const y = a.y + dy * t;
+      if (y < f.pos.y || y > f.pos.y + F.HEIGHT) continue;
+      if (tHit == null || t < tHit) { tHit = t; target = f; }
+    }
+    if (tHit != null) {
+      const hp = new THREE.Vector3(a.x + dx * tHit, a.y + dy * tHit, a.z + dz * tHit);
+      if (target) {
+        const head = hp.y > target.pos.y + 1.5;
+        damage(target, p.w.dmg * (head ? (p.w.headMul || 1.5) : 1), p.owner, { headshot: head, point: hp });
+      } else burst(hp, p.w.color, 3, 3);
+      scene.remove(p.mesh); p.mesh.material.dispose(); projectiles.splice(i, 1);
+      continue;
+    }
+    p.pos.copy(b);
+    p.life -= dt;
+    p.vis.multiplyScalar(Math.max(0, 1 - dt * 12)); // 見た目のずれを徐々になくす
+    p.mesh.position.copy(p.pos).add(p.vis).addScaledVector(p.vel, -p.len / 2 / p.w.speed);
+    p.mesh.lookAt(_v.copy(p.mesh.position).add(p.vel));
+    if (p.life <= 0) { scene.remove(p.mesh); p.mesh.material.dispose(); projectiles.splice(i, 1); }
+  }
+}
+
+// ---------- HUD 更新 ----------
+let msgTimer = 0;
+function flashMsg(text, t = 1.6) { ui.msg.textContent = text; ui.msg.style.opacity = 1; msgTimer = t; }
+let hitTimer = 0;
+function showHitmark(head) { ui.hitmark.style.opacity = 1; ui.hitmark.classList.toggle('head', !!head); hitTimer = 0.15; sfx.hitmark(); }
+function hurtFlash() { ui.dmg.style.opacity = 1; setTimeout(() => ui.dmg.style.opacity = 0, 160); shake = 0.15; }
+function addFeed(html) {
+  const el = document.createElement('div');
+  el.innerHTML = html;
+  ui.feed.prepend(el);
+  setTimeout(() => el.remove(), 5000);
+  while (ui.feed.children.length > 5) ui.feed.lastChild.remove();
+}
+function updateSlots() {
+  ui.slots.innerHTML = player.weapons.map((w, i) =>
+    `<div class="slot ${i === player.slot ? 'on' : ''}"><kbd>${i + 1}</kbd> <span style="color:${w.color}">■</span> ${w.name}</div>`).join('');
+}
+function updateHud() {
+  const f = player, w = f.weapon;
+  ui.hp.textContent = Math.ceil(f.hp);
+  ui.hpfill.style.width = f.hp + '%';
+  ui.weapon.textContent = w.name;
+  if (w.kind === 'gun') {
+    ui.ammo.textContent = f.ammo[f.slot]; ui.ammoMax.textContent = '/ ' + w.mag;
+    ui.ammoHint.textContent = f.reloadT > 0 ? 'リロード中…' : '右クリック：構える ・ R：リロード';
+  } else {
+    ui.ammo.textContent = '⚔'; ui.ammoMax.textContent = '';
+    ui.ammoHint.textContent = f.guard ? (f.parrying ? 'パリィ受付中！' : 'ガード中') : '右クリック：ガード（出した瞬間はパリィ）';
+  }
+  ui.cross.className = w.kind === 'melee' ? 'melee' : f.aiming ? 'aim' : '';
+  const rival = Math.max(0, ...fighters.filter(o => o !== player).map(o => o.kills));
+  ui.score.innerHTML = `あなた <b>${player.kills}</b> ・ ライバル最高 <b>${rival}</b> ・ 目標 ${match.killTarget}キル`;
+  if (ui.board.style.display === 'block') renderBoard();
+  if (!player.alive) { const el = $('respawnT'); if (el) el.textContent = `${Math.ceil(player.respawnT)} 秒後に復活`; }
+}
+function renderBoard(title) {
+  const sorted = [...fighters].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+  const rows = sorted.map((f, i) => `<tr class="${f === player ? 'me' : ''}"><td>${i + 1}</td><td style="color:${f.color}">${f.name}</td>` +
+    `<td>${f.weapons.map(w => w.name).join(' / ')}</td><td>${f.kills}</td><td>${f.deaths}</td></tr>`).join('');
+  const html = `${title || ''}<table><tr><th>#</th><th>名前</th><th>武器</th><th>キル</th><th>デス</th></tr>${rows}</table>`;
+  return html;
+}
+
+// ---------- プレイヤー入力 ----------
+const keys = {};
+const pl = { yaw: 0, pitch: 0, fire: false, firePressed: false, alt: false, switchTo: -1, reload: false, sens: 0.0022 };
+function look(dx, dy) {
+  const s = pl.sens / (player && player.aiming ? player.weapon.zoom * 0.8 : 1);
+  pl.yaw -= dx * s;
+  pl.pitch = Math.max(-1.5, Math.min(1.5, pl.pitch - dy * s));
+  swayX = Math.max(-0.04, Math.min(0.04, swayX - dx * 0.0002));
+  swayY = Math.max(-0.04, Math.min(0.04, swayY - dy * 0.0002));
+}
+let dragLook = false;
+document.addEventListener('mousemove', e => {
+  if (!match.running || match.paused) return;
+  if (document.pointerLockElement === canvas) { if (Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) look(e.movementX, e.movementY); } // 異常な跳びは無視
+  else if (dragLook && Math.abs(e.movementX) < 120 && Math.abs(e.movementY) < 120) look(e.movementX, e.movementY); // 固定できない環境ではドラッグで視点操作
+});
+document.addEventListener('keydown', e => {
+  if (!match.running) return;
+  keys[e.code] = true;
+  if (e.code === 'Digit1') pl.switchTo = 0;
+  if (e.code === 'Digit2') pl.switchTo = 1;
+  if (e.code === 'KeyQ') pl.switchTo = player.slot ? 0 : 1;
+  if (e.code === 'KeyR') pl.reload = true;
+  if (e.code === 'Tab') { e.preventDefault(); ui.board.innerHTML = renderBoard(); ui.board.style.display = 'block'; }
+  if (e.code === 'Space') e.preventDefault();
+});
+document.addEventListener('keyup', e => {
+  keys[e.code] = false;
+  if (e.code === 'Tab') ui.board.style.display = 'none';
+});
+document.addEventListener('wheel', e => { if (match.running && !match.paused) pl.switchTo = player.slot ? 0 : 1; }, { passive: true });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => {
+  if (!match.running || match.paused) return;
+  if (e.button === 0) { pl.fire = true; pl.firePressed = true; }
+  if (e.button === 2) pl.alt = true;
+  if (document.pointerLockElement !== canvas) dragLook = true;
+});
+document.addEventListener('mouseup', e => {
+  if (e.button === 0) pl.fire = false;
+  if (e.button === 2) pl.alt = false;
+  dragLook = false;
+});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement !== canvas && match.running && !match.over) setPaused(true);
+});
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+function lockPointer() {
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+}
+
+function playerInput() {
+  const inp = DA.emptyInput();
+  inp.mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  inp.mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  inp.jump = !!keys.Space;
+  inp.sprint = !!(keys.ShiftLeft || keys.ShiftRight);
+  inp.fire = pl.fire; inp.firePressed = pl.firePressed; inp.alt = pl.alt;
+  inp.reload = pl.reload; inp.switchTo = pl.switchTo;
+  inp.yaw = pl.yaw; inp.pitch = pl.pitch;
+  pl.firePressed = false; pl.reload = false; pl.switchTo = -1;
+  return inp;
+}
+
+// ---------- 試合の進行 ----------
+function startMatch(opts) {
+  ensureAudio();
+  settings = opts;
+  fighters.forEach(removeFighterView);
+  projectiles.splice(0).forEach(p => scene.remove(p.mesh));
+  effects.splice(0).forEach(fx => scene.remove(fx.obj));
+  ui.feed.innerHTML = '';
+
+  player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: '#4fd1ff', loadout: opts.loadout });
+  fighters = [player];
+  const rnd = Math.random;
+  for (let i = 0; i < opts.bots; i++) {
+    // ボットは「銃＋近接」か「近接2本」か「銃2丁」のどれか
+    const r = rnd();
+    const lo = r < 0.6 ? [DA.randomConfig('gun'), DA.randomConfig('melee')] : r < 0.8 ? [DA.randomConfig('melee'), DA.randomConfig('melee')] : [DA.randomConfig('gun'), DA.randomConfig('gun')];
+    if (rnd() < 0.35) lo.reverse();
+    const b = new DA.Fighter({ id: i + 1, name: BOT_NAMES[i % BOT_NAMES.length], color: BOT_COLORS[i % BOT_COLORS.length], loadout: lo, isBot: true });
+    b.brain = DA.AI.createBrain(opts.difficulty);
+    fighters.push(b);
+  }
+  fighters.forEach(makeFighterView);
+  buildViewModels();
+  fighters.forEach(respawn);
+  match.killTarget = opts.killTarget;
+  match.running = true; match.over = false; match.time = 0;
+  ui.hud.style.display = 'block';
+  ui.result.style.display = 'none';
+  ui.death.style.display = 'none';
+  setPaused(false);
+  updateSlots();
+  flashMsg('FIGHT!', 1.2);
+}
+function setPaused(p) {
+  match.paused = p;
+  ui.pause.style.display = p ? 'flex' : 'none';
+  if (p) { Object.keys(keys).forEach(k => keys[k] = false); pl.fire = pl.alt = false; }
+  else { lockPointer(); clock.getDelta(); }
+}
+function endMatch(winner) {
+  match.over = true; match.running = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  const won = winner === player;
+  ui.result.querySelector('.inner').innerHTML = renderBoard(`<h2>${won ? '勝利！' : `${winner.name} の勝ち`}</h2>`);
+  ui.result.style.display = 'flex';
+}
+function quitMatch() {
+  match.running = false; match.over = true;
+  ui.pause.style.display = 'none'; ui.result.style.display = 'none';
+  ui.hud.style.display = 'none';
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+// ---------- メインループ ----------
+const clock = new THREE.Clock();
+let shake = 0;
+function update(dt) {
+  match.time += dt;
+  for (const f of fighters) {
+    if (!f.alive) { f.respawnT -= dt; if (f.respawnT <= 0) respawn(f); continue; }
+    const inp = f === player ? playerInput() : DA.AI.think(f, hooks, dt);
+    f.step(dt, inp, hooks);
+    if (match.over) return;
+  }
+  // ファイター同士の押し合い
+  for (let i = 0; i < fighters.length; i++) for (let j = i + 1; j < fighters.length; j++) {
+    const a = fighters[i], b = fighters[j];
+    if (!a.alive || !b.alive || Math.abs(a.pos.y - b.pos.y) > 1.5) continue;
+    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz), min = F.RADIUS * 2;
+    if (d < min && d > 1e-4) { const push = (min - d) / 2; a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; b.pos.x += dx / d * push; b.pos.z += dz / d * push; }
+  }
+  updateProjectiles(dt);
+}
+function updateEffects(dt) {
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const fx = effects[i];
+    fx.life -= dt;
+    fx.update(fx, dt);
+    if (fx.life <= 0) { scene.remove(fx.obj); effects.splice(i, 1); }
+  }
+}
+
+// 待機画面：アリーナをゆっくり回る
+function idleCamera() {
+  const t = performance.now() * 0.00006;
+  camera.position.set(Math.sin(t) * 22, 9, Math.cos(t) * 22);
+  camera.rotation.set(-0.35, t, 0);
+  camera.fov = BASE_FOV; camera.updateProjectionMatrix();
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (match.running && !match.paused) update(dt);
+  if (player && (match.running || match.over) && ui.hud.style.display !== 'none') {
+    fighters.forEach(f => poseFighter(f, dt));
+    // カメラ
+    const f = player;
+    shake = Math.max(0, shake - dt);
+    const sh = shake * 0.15;
+    camera.position.set(f.pos.x + (Math.random() - 0.5) * sh, f.eyeY + Math.sin(bobT) * 0.035 * Math.min(1, Math.hypot(f.vel.x, f.vel.z) / 6), f.pos.z + (Math.random() - 0.5) * sh);
+    camera.rotation.set(f.pitch + f.recoil * 0.025 + (f.staggerT > 0 ? Math.sin(match.time * 30) * 0.02 : 0), f.yaw, 0);
+    if (!f.alive) { camera.position.y = f.pos.y + 0.5; camera.rotation.z = 0.4; }
+    const zoom = f.aiming ? f.weapon.zoom : 1;
+    const fov = BASE_FOV / zoom;
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = lerp(camera.fov, fov, Math.min(1, dt * 14)); camera.updateProjectionMatrix(); }
+    poseViewModel(dt);
+    if (match.running) updateHud();
+  } else idleCamera();
+  updateEffects(dt);
+  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) ui.msg.style.opacity = 0; }
+  if (hitTimer > 0) { hitTimer -= dt; if (hitTimer <= 0) ui.hitmark.style.opacity = 0; }
+  renderer.render(scene, camera);
+}
+loop();
+
+DA.game = { startMatch, setPaused, quitMatch, lockPointer, get player() { return player; }, get fighters() { return fighters; }, match, pl };
+})(window.DA);

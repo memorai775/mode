@@ -3,557 +3,191 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Drone Arena</title>
+<title>Blade &amp; Bullet Arena</title>
 <style>
-  :root { --fg:#e8f1ff; --accent:#4fd1ff; --danger:#ff5470; --bg:#05070c; }
+  :root { --fg:#e8f1ff; --dim:#9fb0cc; --accent:#4fd1ff; --danger:#ff5470; --bg:#05070c; --panel:rgba(8,13,24,.78); --line:rgba(79,209,255,.3); }
+  * { box-sizing:border-box; }
   html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--fg);
     font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; user-select:none; }
   canvas { display:block; }
-  #hud { position:fixed; inset:0; pointer-events:none; }
-  #crosshair { position:absolute; left:50%; top:50%; width:22px; height:22px; transform:translate(-50%,-50%); }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  kbd { background:#1a2436; border:1px solid #33435f; border-radius:4px; padding:0 6px; font-family:inherit; font-size:.85em; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; display:none; }
+  .panel { position:absolute; padding:10px 14px; background:rgba(5,10,20,.55); border:1px solid var(--line); border-radius:8px; font-variant-numeric:tabular-nums; }
+  #crosshair { position:absolute; left:50%; top:50%; width:24px; height:24px; transform:translate(-50%,-50%); transition:width .1s,height .1s; }
   #crosshair::before, #crosshair::after { content:""; position:absolute; background:var(--fg); opacity:.85; }
-  #crosshair::before { left:10px; top:0; width:2px; height:22px; }
-  #crosshair::after { top:10px; left:0; height:2px; width:22px; }
-  #crosshair.hit::before, #crosshair.hit::after { background:var(--danger); }
-  .panel { position:absolute; padding:10px 14px; background:rgba(5,10,20,.55); border:1px solid rgba(79,209,255,.35);
-    border-radius:8px; font-variant-numeric:tabular-nums; }
-  #stats { left:16px; bottom:16px; min-width:220px; }
+  #crosshair::before { left:calc(50% - 1px); top:0; width:2px; height:100%; }
+  #crosshair::after { top:calc(50% - 1px); left:0; height:2px; width:100%; }
+  #crosshair.aim { width:10px; height:10px; }
+  #crosshair.melee { width:34px; height:34px; border:2px solid rgba(232,241,255,.6); border-radius:50%; }
+  #crosshair.melee::before, #crosshair.melee::after { display:none; }
+  #hitmark { position:absolute; left:50%; top:50%; width:30px; height:30px; transform:translate(-50%,-50%) rotate(45deg); opacity:0; }
+  #hitmark::before, #hitmark::after { content:""; position:absolute; background:#fff; }
+  #hitmark::before { left:14px; top:0; width:2px; height:30px; }
+  #hitmark::after { top:14px; left:0; height:2px; width:30px; }
+  #hitmark.head::before, #hitmark.head::after { background:var(--danger); }
+  #scope { position:absolute; inset:0; opacity:0; background:radial-gradient(circle at center, transparent 0 33vmin, #000 33.3vmin);
+    transition:opacity .08s; }
+  #scope::before, #scope::after { content:""; position:absolute; background:rgba(0,0,0,.85); }
+  #scope::before { left:50%; top:0; bottom:0; width:1px; }
+  #scope::after { top:50%; left:0; right:0; height:1px; }
+  #dmg { position:absolute; inset:0; background:radial-gradient(ellipse at center, transparent 50%, rgba(255,40,70,.6)); opacity:0; transition:opacity .25s; }
+  #scoreTop { left:50%; top:14px; transform:translateX(-50%); white-space:nowrap; }
+  #feed { position:absolute; right:16px; top:14px; display:flex; flex-direction:column; gap:4px; align-items:flex-end; font-size:14px; }
+  #feed div { background:rgba(5,10,20,.6); padding:4px 10px; border-radius:6px; }
+  #hpPanel { left:16px; bottom:16px; width:240px; }
   #hpbar { height:10px; background:rgba(255,255,255,.12); border-radius:5px; overflow:hidden; margin-top:6px; }
   #hpfill { height:100%; width:100%; background:linear-gradient(90deg,var(--danger),#ffb347,#6dff9c); transition:width .15s; }
-  #ammo { right:16px; bottom:16px; text-align:right; font-size:28px; font-weight:700; }
-  #ammo small { display:block; font-size:12px; font-weight:400; opacity:.75; }
-  #top { left:50%; top:16px; transform:translateX(-50%); text-align:center; }
-  #msg { position:absolute; left:50%; top:30%; transform:translateX(-50%); font-size:32px; font-weight:800;
-    letter-spacing:.08em; text-shadow:0 0 18px var(--accent); opacity:0; transition:opacity .3s; }
-  #dmg { position:absolute; inset:0; background:radial-gradient(ellipse at center, transparent 50%, rgba(255,40,70,.6)); opacity:0; transition:opacity .25s; }
-  #overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(3,5,10,.82);
-    cursor:pointer; padding:16px; box-sizing:border-box; }
-  #card { max-width:520px; text-align:center; }
-  #card h1 { font-size:44px; margin:0 0 6px; letter-spacing:.12em; color:var(--accent); text-shadow:0 0 24px rgba(79,209,255,.6); }
-  #card p { line-height:1.7; opacity:.9; }
-  #card .keys { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; text-align:left; margin:18px auto; width:fit-content; }
-  kbd { background:#1a2436; border:1px solid #33435f; border-radius:4px; padding:1px 7px; font-family:inherit; }
-  #start { display:inline-block; margin-top:10px; padding:12px 28px; border:1px solid var(--accent); border-radius:999px;
-    color:var(--accent); font-weight:700; letter-spacing:.1em; }
+  #weapon { right:16px; bottom:16px; text-align:right; min-width:220px; }
+  #weapon .big { font-size:30px; font-weight:800; }
+  #weapon .big small { font-size:16px; opacity:.7; font-weight:400; }
+  #weapon .hint { font-size:12px; color:var(--dim); }
+  #slots { position:absolute; right:16px; bottom:122px; display:flex; flex-direction:column; gap:4px; align-items:flex-end; font-size:13px; }
+  .slot { background:rgba(5,10,20,.5); padding:3px 10px; border-radius:6px; opacity:.6; border:1px solid transparent; }
+  .slot.on { opacity:1; border-color:var(--line); }
+  #msg { position:absolute; left:50%; top:30%; transform:translateX(-50%); font-size:30px; font-weight:800; white-space:nowrap;
+    letter-spacing:.06em; text-shadow:0 0 18px var(--accent); opacity:0; transition:opacity .3s; }
+  #death { position:absolute; left:50%; top:40%; transform:translate(-50%,-50%); text-align:center; display:none; font-size:20px; line-height:1.7;
+    background:rgba(40,5,15,.7); border:1px solid rgba(255,84,112,.5); padding:16px 28px; border-radius:10px; }
+  #death b { font-size:30px; color:var(--danger); }
+  #board { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:none; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+
+  table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { padding:6px 12px; text-align:left; border-bottom:1px solid rgba(255,255,255,.08); font-size:14px; }
+  th { color:var(--dim); font-weight:500; }
+  tr.me td { background:rgba(79,209,255,.12); }
+
+  /* ---------- 重なる画面 ---------- */
+  .overlay { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(3,5,10,.8); padding:16px; }
+  .overlay .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:24px; text-align:center; max-width:100%; overflow:auto; max-height:100%; }
+  .overlay h2 { margin:0 0 14px; font-size:30px; color:var(--accent); letter-spacing:.08em; }
+  .btn { padding:10px 22px; border-radius:999px; border:1px solid var(--accent); background:transparent; color:var(--accent); font-weight:700; letter-spacing:.06em; margin:14px 6px 0; }
+  .btn.primary { background:var(--accent); color:#04121c; }
+
+  /* ---------- カスタマイズ画面 ---------- */
+  #loadout { position:fixed; inset:0; display:flex; align-items:flex-start; justify-content:center; background:linear-gradient(180deg, rgba(3,6,12,.55), rgba(3,6,12,.9)); padding:16px; overflow:auto; }
+  #lwrap { width:min(1040px,100%); margin:auto; display:grid; grid-template-columns: 1fr 1.15fr; gap:14px; }
+  #ltitle { grid-column:1/-1; display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  #ltitle h1 { margin:0; font-size:34px; letter-spacing:.1em; color:var(--accent); text-shadow:0 0 22px rgba(79,209,255,.5); }
+  #ltitle span { color:var(--dim); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; min-width:0; }
+  #slotTabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px; }
+  .tab { text-align:left; padding:10px 12px; border-radius:8px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); font-weight:700; }
+  .tab small { display:block; font-weight:400; color:var(--dim); font-size:12px; }
+  .tab.on { border-color:var(--accent); background:rgba(79,209,255,.12); }
+  .glabel { color:var(--dim); font-size:12px; margin:10px 0 6px; letter-spacing:.1em; }
+  .wgrid { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; }
+  .wcard { padding:9px 10px; border-radius:8px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); text-align:left; }
+  .wcard.on { border-color:var(--accent); color:var(--accent); background:rgba(79,209,255,.1); }
+  #desc { color:var(--dim); font-size:13px; margin:12px 0 4px; min-height:1.4em; }
+  #preview { width:100%; height:210px; display:block; border-radius:10px; background:radial-gradient(ellipse at center, rgba(79,209,255,.1), transparent 70%); cursor:grab; touch-action:none; }
+  .prow { display:grid; grid-template-columns:76px 1fr; align-items:center; gap:8px; margin-top:10px; font-size:14px; }
+  .prow > span { color:var(--dim); }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid rgba(255,255,255,.12); border-radius:8px; overflow:hidden; }
+  .seg button { background:transparent; border:0; padding:7px 4px; font-size:13px; border-right:1px solid rgba(255,255,255,.08); }
+  .seg button:last-child { border-right:0; }
+  .seg button.on { background:rgba(79,209,255,.18); color:var(--accent); font-weight:700; }
+  .swatches { display:flex; gap:8px; }
+  .sw { width:26px; height:26px; border-radius:50%; border:2px solid transparent; }
+  .sw.on { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.25); }
+  #wstats { margin-top:12px; }
+  .srow { display:grid; grid-template-columns:76px 1fr; align-items:center; gap:8px; font-size:13px; margin:5px 0; }
+  .srow span { color:var(--dim); }
+  .bar { height:8px; background:rgba(255,255,255,.08); border-radius:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; border-radius:4px; transition:width .2s; }
+  .nums { font-size:12px; color:var(--dim); margin-top:8px; }
+  #settings { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+  #settings label { font-size:12px; color:var(--dim); display:flex; flex-direction:column; gap:4px; }
+  #settings input, #settings select { font:inherit; color:var(--fg); background:#0d1526; border:1px solid rgba(255,255,255,.15); border-radius:6px; padding:6px 8px; min-width:0; }
+  #lfoot { grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  #lfoot .keys { color:var(--dim); font-size:13px; line-height:1.9; }
+  #go { font-size:18px; padding:12px 40px; margin:0; }
+  #randomize { margin:12px 0 0; padding:6px 14px; font-size:13px; }
+  @media (max-width: 760px) {
+    #lwrap { grid-template-columns:1fr; }
+    #settings { grid-template-columns:1fr 1fr; }
+  }
 </style>
 </head>
 <body>
+
 <div id="hud">
+  <div id="scope"></div>
   <div id="dmg"></div>
   <div id="crosshair"></div>
-  <div id="top" class="panel">WAVE <b id="wave">1</b> ・ 残り <b id="left">0</b> ・ SCORE <b id="score">0</b></div>
-  <div id="stats" class="panel">HP <b id="hp">100</b><div id="hpbar"><div id="hpfill"></div></div></div>
-  <div id="ammo" class="panel"><span id="ammoNum">12</span> / 12<small id="ammoHint">R でリロード</small></div>
+  <div id="hitmark"></div>
+  <div id="scoreTop" class="panel"></div>
+  <div id="feed"></div>
   <div id="msg"></div>
+  <div id="death"></div>
+  <div id="board"></div>
+  <div id="hpPanel" class="panel">HP <b id="hp">100</b><div id="hpbar"><div id="hpfill"></div></div></div>
+  <div id="slots"></div>
+  <div id="weapon" class="panel">
+    <div id="wname"></div>
+    <div class="big"><span id="ammoNum"></span> <small id="ammoMax"></small></div>
+    <div class="hint" id="ammoHint"></div>
+  </div>
 </div>
-<div id="overlay">
-  <div id="card">
-    <h1>DRONE ARENA</h1>
-    <p id="sub">迫りくるドローンを撃ち落とし、ウェーブを生き延びろ。<br>緑のクリスタルで体力が回復する。</p>
-    <div class="keys">
-      <kbd>W A S D</kbd><span>移動</span>
-      <kbd>マウス</kbd><span>視点</span>
-      <kbd>クリック</kbd><span>射撃</span>
-      <kbd>Space</kbd><span>ジャンプ</span>
-      <kbd>Shift</kbd><span>ダッシュ</span>
-      <kbd>R</kbd><span>リロード</span>
-      <kbd>Esc</kbd><span>一時停止</span>
+
+<div id="pause" class="overlay">
+  <div class="box">
+    <h2>PAUSED</h2>
+    <div>ひと休み中。</div>
+    <button class="btn primary" id="resume">再開</button>
+    <button class="btn" id="toLoadout">試合をやめて武器を変える</button>
+  </div>
+</div>
+
+<div id="result" class="overlay">
+  <div class="box">
+    <div class="inner"></div>
+    <button class="btn primary" id="again">同じ武器でもう一戦</button>
+    <button class="btn" id="toLoadout2">武器を変える</button>
+  </div>
+</div>
+
+<div id="loadout">
+  <div id="lwrap">
+    <div id="ltitle"><h1>BLADE &amp; BULLET</h1><span>武器を2つ選んでカスタマイズし、アリーナで戦え</span></div>
+    <div class="card">
+      <div id="slotTabs"></div>
+      <div id="types"></div>
+      <div id="desc"></div>
+      <button class="btn" id="randomize">おまかせ</button>
     </div>
-    <div id="start">クリックで開始</div>
+    <div class="card">
+      <canvas id="preview" title="ドラッグで回転"></canvas>
+      <div id="parts"></div>
+      <div id="wstats"></div>
+    </div>
+    <div class="card" style="grid-column:1/-1">
+      <div id="settings">
+        <label>名前<input id="pname" maxlength="10"></label>
+        <label>ボットの数<select id="bots"><option value="1">1</option><option value="3">3</option><option value="5">5</option><option value="7">7</option></select></label>
+        <label>勝利キル数<select id="kills"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="25">25</option></select></label>
+        <label>ボットの強さ<select id="diff"><option value="easy">やさしい</option><option value="normal">ふつう</option><option value="hard">つよい</option></select></label>
+      </div>
+    </div>
+    <div id="lfoot">
+      <div class="keys">
+        <kbd>WASD</kbd> 移動 <kbd>マウス</kbd> 視点 <kbd>左クリック</kbd> 撃つ／斬る <kbd>右クリック</kbd> 構える／ガード<br>
+        <kbd>1</kbd><kbd>2</kbd><kbd>Q</kbd><kbd>ホイール</kbd> 持ち替え <kbd>R</kbd> リロード <kbd>Space</kbd> ジャンプ <kbd>Shift</kbd> ダッシュ <kbd>Tab</kbd> 順位
+      </div>
+      <button class="btn primary" id="go">出撃</button>
+    </div>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>
-(() => {
-'use strict';
-
-// ---------- 基本設定 ----------
-const ARENA = 40;            // アリーナの半径（正方形の半分）
-const EYE = 1.7;             // 目の高さ
-const RADIUS = 0.4;          // プレイヤーの当たり判定半径
-const WALK = 6, RUN = 10, JUMP = 7, GRAVITY = 20;
-const MAG = 12;
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-document.body.prepend(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070b14);
-scene.fog = new THREE.Fog(0x070b14, 25, 85);
-
-const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 200);
-camera.rotation.order = 'YXZ';
-scene.add(camera);
-
-scene.add(new THREE.HemisphereLight(0xa8c6ff, 0x302040, 1.0));
-const sun = new THREE.DirectionalLight(0xfff4e0, 1.1);
-sun.position.set(20, 40, 10);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, far: 120 });
-scene.add(sun);
-
-// ---------- 床とグリッド ----------
-// 床のグリッドはキャンバステクスチャで描く
-const gc = document.createElement('canvas'); gc.width = gc.height = 128;
-const gx = gc.getContext('2d');
-gx.fillStyle = '#1a2338'; gx.fillRect(0, 0, 128, 128);
-gx.strokeStyle = '#2f6fd0'; gx.lineWidth = 2; gx.strokeRect(0, 0, 128, 128);
-const gridTex = new THREE.CanvasTexture(gc);
-gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping;
-gridTex.repeat.set(ARENA, ARENA);
-gridTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(ARENA * 2, ARENA * 2),
-  new THREE.MeshStandardMaterial({ map: gridTex, roughness: 0.85 })
-);
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-
-// ---------- 障害物（AABB で衝突判定） ----------
-const colliders = []; // {minX,maxX,minZ,maxZ,top}
-function addBox(x, z, w, d, h, color) {
-  const m = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.2 })
-  );
-  m.position.set(x, h / 2, z);
-  m.castShadow = m.receiveShadow = true;
-  scene.add(m);
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),
-    new THREE.LineBasicMaterial({ color: 0x4fd1ff, transparent: true, opacity: 0.35 }));
-  m.add(edges);
-  colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top: h, mesh: m });
-}
-// 外壁
-const WALL_H = 6;
-addBox(0, -ARENA, ARENA * 2 + 2, 2, WALL_H, 0x2a3656);
-addBox(0, ARENA, ARENA * 2 + 2, 2, WALL_H, 0x2a3656);
-addBox(-ARENA, 0, 2, ARENA * 2, WALL_H, 0x2a3656);
-addBox(ARENA, 0, 2, ARENA * 2, WALL_H, 0x2a3656);
-
-// 再現性のある乱数で障害物を配置
-let seed = 7;
-const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-for (let i = 0; i < 38; i++) {
-  const w = 1.5 + rnd() * 4, d = 1.5 + rnd() * 4, h = 1 + rnd() * 4;
-  const x = (rnd() * 2 - 1) * (ARENA - 6), z = (rnd() * 2 - 1) * (ARENA - 6);
-  if (Math.hypot(x, z) < 7) continue; // スポーン地点は空ける
-  const hue = 0.55 + rnd() * 0.15;
-  addBox(x, z, w, d, h, new THREE.Color().setHSL(hue, 0.3, 0.32).getHex());
-}
-
-// 円（プレイヤー/敵）とAABBの押し出し
-function pushOut(pos, r, feetY) {
-  for (const c of colliders) {
-    if (feetY >= c.top - 0.05) continue; // 上に乗っている
-    const cx = Math.max(c.minX, Math.min(pos.x, c.maxX));
-    const cz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
-    let dx = pos.x - cx, dz = pos.z - cz;
-    const d2 = dx * dx + dz * dz;
-    if (d2 >= r * r) continue;
-    if (d2 > 1e-8) {
-      const d = Math.sqrt(d2);
-      pos.x += (dx / d) * (r - d);
-      pos.z += (dz / d) * (r - d);
-    } else { // 中心が箱の中：最短の面へ
-      const opts = [[pos.x - c.minX + r, -1, 0], [c.maxX - pos.x + r, 1, 0], [pos.z - c.minZ + r, 0, -1], [c.maxZ - pos.z + r, 0, 1]];
-      opts.sort((a, b) => a[0] - b[0]);
-      pos.x += opts[0][1] * opts[0][0];
-      pos.z += opts[0][2] * opts[0][0];
-    }
-  }
-}
-// 足元の高さ（箱の上に乗れる）
-function groundAt(x, z, r, feetY) {
-  let g = 0;
-  for (const c of colliders) {
-    if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ && feetY >= c.top - 0.3) g = Math.max(g, c.top);
-  }
-  return g;
-}
-
-// ---------- 武器 ----------
-const gun = new THREE.Group();
-const gunMat = new THREE.MeshStandardMaterial({ color: 0x2b3345, metalness: 0.7, roughness: 0.35 });
-const body = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.5), gunMat);
-const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.35, 12), gunMat);
-barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.03, -0.4);
-const grip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.1), gunMat);
-grip.position.set(0, -0.13, 0.12); grip.rotation.x = 0.3;
-const glow = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.02, 0.3), new THREE.MeshBasicMaterial({ color: 0x4fd1ff }));
-glow.position.set(0, 0.06, -0.02);
-const flash = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
-flash.position.set(0, 0.03, -0.62); flash.visible = false;
-const flashLight = new THREE.PointLight(0xffd27a, 0, 6);
-flashLight.position.copy(flash.position);
-gun.add(body, barrel, grip, glow, flash, flashLight);
-const GUN_REST = new THREE.Vector3(0.2, -0.2, -0.5);
-gun.scale.setScalar(0.6);
-gun.position.copy(GUN_REST);
-camera.add(gun);
-
-// ---------- サウンド（WebAudio で合成） ----------
-let ac = null;
-function tone(freq, dur, type = 'square', vol = 0.15, slide = 0) {
-  if (!ac) return;
-  const o = ac.createOscillator(), g = ac.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, ac.currentTime);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), ac.currentTime + dur);
-  g.gain.setValueAtTime(vol, ac.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
-  o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
-}
-const sfx = {
-  shoot: () => tone(420, 0.12, 'sawtooth', 0.12, 0.3),
-  hit: () => tone(900, 0.06, 'square', 0.08, 1.4),
-  kill: () => { tone(200, 0.3, 'sawtooth', 0.15, 0.2); tone(600, 0.2, 'triangle', 0.1, 2); },
-  hurt: () => tone(120, 0.25, 'square', 0.18, 0.5),
-  pick: () => { tone(660, 0.1, 'triangle', 0.12, 1.5); setTimeout(() => tone(990, 0.12, 'triangle', 0.12, 1.5), 80); },
-  empty: () => tone(180, 0.05, 'square', 0.08),
-  reload: () => { tone(300, 0.06, 'square', 0.08); setTimeout(() => tone(500, 0.06, 'square', 0.08), 900); },
-  wave: () => [440, 554, 660, 880].forEach((f, i) => setTimeout(() => tone(f, 0.15, 'triangle', 0.1), i * 110)),
-};
-
-// ---------- ドローン ----------
-const drones = [];
-const droneGeo = new THREE.IcosahedronGeometry(0.6, 1);
-const eyeGeo = new THREE.SphereGeometry(0.22, 12, 12);
-const ringGeo = new THREE.TorusGeometry(0.85, 0.05, 8, 32);
-function spawnDrone(speed, hp) {
-  let x, z, tries = 0;
-  do {
-    const a = Math.random() * Math.PI * 2, r = 22 + Math.random() * 14;
-    x = player.pos.x + Math.cos(a) * r; z = player.pos.z + Math.sin(a) * r;
-    tries++;
-  } while ((Math.abs(x) > ARENA - 3 || Math.abs(z) > ARENA - 3) && tries < 50);
-  x = THREE.MathUtils.clamp(x, -ARENA + 3, ARENA - 3); z = THREE.MathUtils.clamp(z, -ARENA + 3, ARENA - 3);
-
-  const g = new THREE.Group();
-  const shell = new THREE.Mesh(droneGeo, new THREE.MeshStandardMaterial({ color: 0x3a1d2e, metalness: 0.6, roughness: 0.3, flatShading: true }));
-  const eye = new THREE.Mesh(eyeGeo, new THREE.MeshBasicMaterial({ color: 0xff3355 }));
-  eye.position.z = 0.5;
-  const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff5470 }));
-  ring.rotation.x = Math.PI / 2;
-  shell.castShadow = true;
-  g.add(shell, eye, ring);
-  g.position.set(x, 1.6, z);
-  scene.add(g);
-  drones.push({ g, shell, ring, hp, maxHp: hp, speed, hitT: 0, bob: Math.random() * 10, cd: 0 });
-}
-function killDrone(i) {
-  const d = drones[i];
-  burst(d.g.position, 0xff5470, 26);
-  scene.remove(d.g);
-  drones.splice(i, 1);
-  if (Math.random() < 0.3) spawnPickup(d.g.position.x, d.g.position.z);
-}
-
-// ---------- パーティクル ----------
-const particles = [];
-const pGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
-function burst(pos, color, n) {
-  const mat = new THREE.MeshBasicMaterial({ color });
-  for (let i = 0; i < n; i++) {
-    const m = new THREE.Mesh(pGeo, mat);
-    m.position.copy(pos);
-    scene.add(m);
-    particles.push({ m, v: new THREE.Vector3((Math.random() - .5) * 10, Math.random() * 7, (Math.random() - .5) * 10), life: 0.6 + Math.random() * 0.5 });
-  }
-}
-
-// ---------- 回復クリスタル ----------
-const pickups = [];
-const crystalGeo = new THREE.OctahedronGeometry(0.35);
-const crystalMat = new THREE.MeshStandardMaterial({ color: 0x6dff9c, emissive: 0x1f8f4a, metalness: 0.3, roughness: 0.2 });
-function spawnPickup(x, z) {
-  const m = new THREE.Mesh(crystalGeo, crystalMat);
-  m.position.set(x, 0.8, z);
-  scene.add(m);
-  pickups.push({ m, t: Math.random() * 10 });
-}
-
-// ---------- プレイヤー/状態 ----------
-const player = { pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(), yaw: 0, pitch: 0, onGround: true, hp: 100 };
-const state = { running: false, over: false, wave: 0, score: 0, ammo: MAG, reloading: 0, fireCd: 0, recoil: 0, bobT: 0, waveDelay: 0, invuln: 0 };
-const keys = {};
-
-const $ = id => document.getElementById(id);
-const ui = { wave: $('wave'), left: $('left'), score: $('score'), hp: $('hp'), hpfill: $('hpfill'), ammo: $('ammoNum'),
-  ammoHint: $('ammoHint'), msg: $('msg'), dmg: $('dmg'), cross: $('crosshair'), overlay: $('overlay'), sub: $('sub'), start: $('start') };
-
-let msgTimer = 0;
-function flashMsg(text, t = 1.8) { ui.msg.textContent = text; ui.msg.style.opacity = 1; msgTimer = t; }
-function updateHud() {
-  ui.wave.textContent = state.wave; ui.left.textContent = drones.length; ui.score.textContent = state.score;
-  ui.hp.textContent = Math.max(0, Math.ceil(player.hp)); ui.hpfill.style.width = Math.max(0, player.hp) + '%';
-  ui.ammo.textContent = state.ammo;
-  ui.ammoHint.textContent = state.reloading > 0 ? 'リロード中…' : state.ammo === 0 ? '弾切れ！ R でリロード' : 'R でリロード';
-}
-
-function nextWave() {
-  state.wave++;
-  const n = 2 + state.wave * 2;
-  const speed = 2.2 + state.wave * 0.35;
-  const hp = 2 + Math.floor(state.wave / 3);
-  for (let i = 0; i < n; i++) spawnDrone(speed * (0.85 + Math.random() * 0.3), hp);
-  if (state.wave % 2 === 0) for (let i = 0; i < 2; i++) spawnPickup((Math.random() * 2 - 1) * 30, (Math.random() * 2 - 1) * 30);
-  flashMsg('WAVE ' + state.wave);
-  sfx.wave();
-}
-
-function resetGame() {
-  drones.splice(0).forEach(d => scene.remove(d.g));
-  pickups.splice(0).forEach(p => scene.remove(p.m));
-  Object.assign(player, { yaw: 0, pitch: 0, onGround: true, hp: 100 });
-  player.pos.set(0, 0, 0); player.vel.set(0, 0, 0);
-  Object.assign(state, { over: false, wave: 0, score: 0, ammo: MAG, reloading: 0, fireCd: 0, recoil: 0, waveDelay: 0, invuln: 0 });
-  nextWave();
-}
-
-// ---------- 入力 ----------
-const canvas = renderer.domElement;
-let dragLook = false; // ポインタロックが使えない環境用のドラッグ視点
-function look(dx, dy) {
-  player.yaw -= dx * 0.0022;
-  player.pitch = THREE.MathUtils.clamp(player.pitch - dy * 0.0022, -1.5, 1.5);
-}
-document.addEventListener('mousemove', e => {
-  if (!state.running) return;
-  if (document.pointerLockElement === canvas || dragLook) look(e.movementX, e.movementY);
-});
-document.addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (e.code === 'KeyR') reload();
-  if (e.code === 'Space') e.preventDefault();
-});
-document.addEventListener('keyup', e => { keys[e.code] = false; });
-canvas.addEventListener('mousedown', e => {
-  if (!state.running) return;
-  if (e.button === 0) { mouseDown = true; shoot(); }
-  if (document.pointerLockElement !== canvas) dragLook = true;
-});
-document.addEventListener('mouseup', () => { mouseDown = false; dragLook = false; });
-let mouseDown = false;
-
-ui.overlay.addEventListener('click', () => {
-  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }
-  if (ac && ac.state === 'suspended') ac.resume();
-  if (state.over || state.wave === 0) resetGame();
-  start();
-});
-function start() {
-  state.running = true;
-  ui.overlay.style.display = 'none';
-  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
-  clock.getDelta();
-}
-function pause(title, sub, btn) {
-  state.running = false;
-  ui.overlay.style.display = 'flex';
-  ui.overlay.querySelector('h1').textContent = title;
-  ui.sub.innerHTML = sub;
-  ui.start.textContent = btn;
-  Object.keys(keys).forEach(k => keys[k] = false);
-  mouseDown = false;
-}
-document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement !== canvas && state.running && !state.over)
-    pause('PAUSED', 'ひと休み中。', 'クリックで再開');
-});
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
-
-// ---------- 射撃 ----------
-const ray = new THREE.Raycaster();
-const center = new THREE.Vector2(0, 0);
-function shoot() {
-  if (state.fireCd > 0 || state.reloading > 0) return;
-  if (state.ammo <= 0) { sfx.empty(); return; }
-  state.ammo--; state.fireCd = 0.14; state.recoil = 1;
-  flash.visible = true; flashLight.intensity = 3;
-  sfx.shoot();
-
-  ray.setFromCamera(center, camera);
-  const targets = drones.map(d => d.shell).concat(colliders.map(c => c.mesh), [floor]);
-  const hit = ray.intersectObjects(targets, false)[0];
-  if (hit) {
-    const idx = drones.findIndex(d => d.shell === hit.object);
-    if (idx >= 0) {
-      const d = drones[idx];
-      d.hp--; d.hitT = 0.12;
-      ui.cross.classList.add('hit'); setTimeout(() => ui.cross.classList.remove('hit'), 90);
-      burst(hit.point, 0xffd27a, 6);
-      if (d.hp <= 0) { killDrone(idx); state.score += 100 * state.wave; sfx.kill(); }
-      else sfx.hit();
-    } else {
-      burst(hit.point, 0x4fd1ff, 4);
-    }
-  }
-  if (state.ammo === 0) setTimeout(reload, 250);
-  updateHud();
-}
-function reload() {
-  if (!state.running || state.reloading > 0 || state.ammo === MAG) return;
-  state.reloading = 1.1;
-  sfx.reload();
-  updateHud();
-}
-
-// ---------- メインループ ----------
-const clock = new THREE.Clock();
-const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3();
-
-function update(dt) {
-  // --- 移動 ---
-  fwd.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-  right.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-  tmp.set(0, 0, 0);
-  if (keys.KeyW || keys.ArrowUp) tmp.add(fwd);
-  if (keys.KeyS || keys.ArrowDown) tmp.sub(fwd);
-  if (keys.KeyD || keys.ArrowRight) tmp.add(right);
-  if (keys.KeyA || keys.ArrowLeft) tmp.sub(right);
-  const moving = tmp.lengthSq() > 0;
-  if (moving) tmp.normalize().multiplyScalar(keys.ShiftLeft || keys.ShiftRight ? RUN : WALK);
-  const accel = player.onGround ? 14 : 3;
-  player.vel.x += (tmp.x - player.vel.x) * Math.min(1, accel * dt);
-  player.vel.z += (tmp.z - player.vel.z) * Math.min(1, accel * dt);
-
-  if (keys.Space && player.onGround) { player.vel.y = JUMP; player.onGround = false; }
-  player.vel.y -= GRAVITY * dt;
-
-  player.pos.x += player.vel.x * dt;
-  player.pos.z += player.vel.z * dt;
-  pushOut(player.pos, RADIUS, player.pos.y);
-  player.pos.y += player.vel.y * dt;
-  const g = groundAt(player.pos.x, player.pos.z, RADIUS * 0.7, player.pos.y);
-  if (player.pos.y <= g) { player.pos.y = g; player.vel.y = 0; player.onGround = true; }
-  else player.onGround = false;
-
-  // --- カメラ ---
-  const speed = Math.hypot(player.vel.x, player.vel.z);
-  if (player.onGround && speed > 0.5) state.bobT += dt * speed * 1.6;
-  const bob = Math.sin(state.bobT) * 0.05 * Math.min(1, speed / WALK);
-  camera.position.set(player.pos.x, player.pos.y + EYE + bob, player.pos.z);
-  camera.rotation.set(player.pitch + state.recoil * 0.03, player.yaw, 0);
-
-  // --- 武器 ---
-  state.fireCd -= dt;
-  if (mouseDown && state.fireCd <= 0) shoot(); // 押しっぱなしで連射
-  state.recoil = Math.max(0, state.recoil - dt * 8);
-  if (state.recoil < 0.6) { flash.visible = false; flashLight.intensity = 0; }
-  if (state.reloading > 0) {
-    state.reloading -= dt;
-    if (state.reloading <= 0) { state.ammo = MAG; updateHud(); }
-  }
-  const rl = state.reloading > 0 ? Math.sin(Math.min(1, (1.1 - state.reloading) / 1.1) * Math.PI) : 0;
-  gun.position.set(GUN_REST.x + Math.cos(state.bobT * 0.5) * 0.01, GUN_REST.y + bob * 0.3 - rl * 0.25, GUN_REST.z + state.recoil * 0.08);
-  gun.rotation.set(state.recoil * 0.15 - rl * 0.6, 0, 0);
-
-  // --- ドローン ---
-  state.invuln -= dt;
-  const eyePos = camera.position;
-  for (let i = drones.length - 1; i >= 0; i--) {
-    const d = drones[i], p = d.g.position;
-    d.bob += dt * 3;
-    tmp.set(player.pos.x - p.x, 0, player.pos.z - p.z);
-    const dist = tmp.length();
-    if (dist > 0.01) tmp.multiplyScalar(1 / dist);
-    // 互いに離れる
-    for (const o of drones) {
-      if (o === d) continue;
-      const ox = p.x - o.g.position.x, oz = p.z - o.g.position.z, od = Math.hypot(ox, oz);
-      if (od < 1.8 && od > 0.01) { tmp.x += (ox / od) * 0.8; tmp.z += (oz / od) * 0.8; }
-    }
-    const step = d.speed * dt * (dist < 2 ? 0.3 : 1);
-    p.x += tmp.x * step; p.z += tmp.z * step;
-    pushOut(p, 0.7, 0);
-    p.y = THREE.MathUtils.lerp(p.y, Math.max(1.4, player.pos.y + 1.4) + Math.sin(d.bob) * 0.25, Math.min(1, dt * 2));
-    d.g.lookAt(eyePos.x, p.y, eyePos.z);
-    d.ring.rotation.z += dt * 4;
-    d.shell.material.emissive.setHex(d.hitT > 0 ? 0xffffff : 0x000000);
-    d.hitT -= dt;
-    // 接触ダメージ
-    d.cd -= dt;
-    if (dist < 1.4 && Math.abs(p.y - (player.pos.y + 1.4)) < 1.5 && d.cd <= 0) {
-      d.cd = 0.8;
-      if (state.invuln <= 0) {
-        player.hp -= 12 + state.wave;
-        state.invuln = 0.3;
-        ui.dmg.style.opacity = 1; setTimeout(() => ui.dmg.style.opacity = 0, 180);
-        sfx.hurt();
-        player.vel.x -= tmp.x * 6; player.vel.z -= tmp.z * 6; // ノックバック
-        updateHud();
-        if (player.hp <= 0) return gameOver();
-      }
-    }
-  }
-
-  // --- クリスタル ---
-  for (let i = pickups.length - 1; i >= 0; i--) {
-    const pk = pickups[i];
-    pk.t += dt;
-    pk.m.rotation.y += dt * 2;
-    pk.m.position.y = 0.8 + Math.sin(pk.t * 2) * 0.15;
-    if (Math.hypot(pk.m.position.x - player.pos.x, pk.m.position.z - player.pos.z) < 1.1 && player.hp < 100) {
-      player.hp = Math.min(100, player.hp + 30);
-      scene.remove(pk.m); pickups.splice(i, 1);
-      sfx.pick(); flashMsg('+30 HP', 0.8); updateHud();
-    }
-  }
-
-  // --- パーティクル ---
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const pt = particles[i];
-    pt.life -= dt;
-    pt.v.y -= 15 * dt;
-    pt.m.position.addScaledVector(pt.v, dt);
-    if (pt.m.position.y < 0.04) { pt.m.position.y = 0.04; pt.v.multiplyScalar(0.5); pt.v.y *= -0.4; }
-    if (pt.life <= 0) { scene.remove(pt.m); particles.splice(i, 1); }
-  }
-
-  // --- ウェーブ進行 ---
-  if (drones.length === 0) {
-    if (state.waveDelay <= 0) { state.waveDelay = 2.5; flashMsg('CLEAR!'); }
-    state.waveDelay -= dt;
-    if (state.waveDelay <= 0) nextWave();
-  }
-
-  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) ui.msg.style.opacity = 0; }
-  updateHud();
-}
-
-function gameOver() {
-  state.over = true;
-  if (document.pointerLockElement) document.exitPointerLock();
-  let best = 0;
-  try { best = +localStorage.getItem('droneArenaBest') || 0; if (state.score > best) localStorage.setItem('droneArenaBest', best = state.score); } catch (_) { best = Math.max(best, state.score); }
-  pause('GAME OVER', `WAVE ${state.wave} まで到達 ・ SCORE <b>${state.score}</b><br>ベスト: ${best}`, 'クリックでリトライ');
-}
-
-function loop() {
-  requestAnimationFrame(loop);
-  const dt = Math.min(clock.getDelta(), 0.05);
-  if (state.running) update(dt);
-  else if (state.wave === 0) { // タイトル画面ではゆっくり見回す
-    camera.position.set(0, EYE + 3, 0);
-    camera.rotation.set(-0.15, performance.now() * 0.00008, 0);
-  }
-  renderer.render(scene, camera);
-}
-updateHud();
-loop();
-
-// 動作確認用フック
-window.__game = { state, player, drones, start: () => { resetGame(); start(); } };
-})();
-</script>
+<script src="js/weapons.js"></script>
+<script src="js/models.js"></script>
+<script src="js/world.js"></script>
+<script src="js/fighter.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/game.js"></script>
+<script src="js/loadout.js"></script>
 </body>
 </html>
