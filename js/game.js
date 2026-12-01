@@ -194,7 +194,11 @@ function spawnWave(owner) {
 let fighters = [];
 let player = null;
 let settings = null;
-const match = { running: false, paused: false, over: false, killTarget: 15, time: 0 };
+const match = { running: false, paused: false, over: false, killTarget: 15, time: 0, teams: false };
+// チーム戦：0 = 青、1 = 赤
+const TEAMS = [{ name: '青', color: '#4f86c6' }, { name: '赤', color: '#c0504a' }];
+const isAlly = (a, b) => match.teams && a !== b && a.team === b.team;
+const teamScore = team => fighters.filter(f => f.team === team).reduce((s, f) => s + f.kills, 0);
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
@@ -384,8 +388,9 @@ function poseViewModel(dt) {
 const hooks = {
   world,
   get fighters() { return fighters; },
+  get teams() { return match.teams; },
   onSwitch(f) { if (f === player) { sfx.switchW(); updateSlots(); } },
-  onReload(f) { sfx.reload(volAt(f.pos)); },
+  onReload(f) { sfx.reload(volAt(f.pos)); if (f === player) netSend('reload', {}); },
   onSwing(f) { sfx.swing(f.weapon, volAt(f.pos)); slashFx(f); if (f === player) netSend('swing', { k: f.swingKind, c: f.swingCount, dur: r3(f.swingDur) }); },
   fireGun(f) {
     const w = f.weapon;
@@ -422,9 +427,11 @@ const hooks = {
   launchWave(f) { spawnWave(f); sfx.wave(volAt(f.pos)); if (f === player) netSend('wave', {}); },
   // 突進中：体の前1.6m以内の敵を一度ずつ斬る
   dashStrike(f) {
-    const w = f.weapon, S = w.skills.dash;
+    const w = f.weapon;
+    if (!w.skills || online.on) return; // 対人戦の当たりはサーバーが判定する
+    const S = w.skills.dash;
     for (const t of fighters) {
-      if (t === f || !t.alive || f.dashHits.has(t)) continue;
+      if (t === f || !t.alive || f.dashHits.has(t) || isAlly(t, f)) continue;
       const dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z, dist = Math.hypot(dx, dz);
       if (dist > 1.7 || Math.abs(t.pos.y - f.pos.y) > 1.6) continue;
       f.dashHits.add(t);
@@ -435,13 +442,14 @@ const hooks = {
     }
   },
   meleeStrike(f) {
+    if (online.on) return; // 対人戦の当たりはサーバーが判定する
     const w = f.weapon;
     const spin = f.swingKind === 'spin';
     const dmg = w.dmg * (spin ? w.skills.spin.dmgMul : 1);
     const fx = -Math.sin(f.yaw), fz = -Math.cos(f.yaw);
     let hitAny = false;
     for (const t of fighters) {
-      if (t === f || !t.alive) continue;
+      if (t === f || !t.alive || isAlly(t, f)) continue;
       const dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z;
       const dist = Math.hypot(dx, dz);
       if (dist - F.RADIUS > w.reach * (spin ? 1.15 : 1) || Math.abs(t.pos.y - f.pos.y) > 1.6) continue;
@@ -461,17 +469,9 @@ const hooks = {
 
 // ガード判定つきのダメージ処理
 function damage(t, amount, attacker, opts) {
-  if (!t.alive || t.invulnT > 0) return 'none';
+  if (!t.alive || t.invulnT > 0 || isAlly(t, attacker)) return 'none';
   const point = opts.point || new THREE.Vector3(t.pos.x, t.pos.y + 1.2, t.pos.z);
-  if (t.isRemote) {
-    // 対人戦：当たったことを相手に知らせる。ガードやパリィは相手の画面で判定する
-    if (attacker === player) {
-      netSend('hit', { to: t.id, dmg: Math.round(amount), melee: !!opts.melee, wave: !!opts.wave, head: !!opts.headshot });
-      showHitmark(opts.headshot);
-    }
-    burst(point, 0xff4466, opts.melee ? 6 : 3, 4);
-    return 'sent';
-  }
+  if (online.on) return 'none'; // 対人戦ではダメージはサーバーが決める
   if (t.guard) {
     const dx = attacker.pos.x - t.pos.x, dz = attacker.pos.z - t.pos.z;
     const dl = Math.max(0.01, Math.hypot(dx, dz));
@@ -484,13 +484,11 @@ function damage(t, amount, attacker, opts) {
         sfx.parry();
         if (t === player) flashMsg('パリィ！', 0.7);
         if (attacker === player) flashMsg('弾かれた！', 0.7);
-        if (t === player && attacker.isRemote) { netSend('parried', { to: attacker.id }); netSend('fx', { k: 'parry' }); }
         return 'parry';
       }
       amount *= 1 - t.guardReduce(opts.melee ? 'melee' : opts.wave ? 'wave' : 'bullet');
       burst(point, 0xffe9a8, 8, 5);
       if (t.shield) { sfx.shieldHit(volAt(t.pos)); if (t.view) t.view.shieldFlash = 1; } else sfx.clash(volAt(t.pos));
-      if (t === player) netSend('fx', { k: 'block' });
       t.vel.x -= dx / dl * 2; t.vel.z -= dz / dl * 2;
     }
   }
@@ -506,17 +504,6 @@ function damage(t, amount, attacker, opts) {
 
 function kill(t, attacker, opts) {
   const how = opts.melee ? '⚔' : opts.wave ? '〜' : opts.headshot ? '◎' : '▸';
-  if (online.on) {
-    t.alive = false; t.hp = 0; t.respawnT = 3;
-    burst(new THREE.Vector3(t.pos.x, t.pos.y + 1.1, t.pos.z), t.color, 30, 9);
-    sfx.death();
-    if (t === player) {
-      netSend('died', { by: attacker.id, how, weapon: attacker.weapon.name });
-      ui.death.innerHTML = `<b>やられた！</b><br><span style="color:${attacker.color}">${esc(attacker.name)}</span> の ${attacker.weapon.name}<br><small id="respawnT"></small>`;
-      ui.death.style.display = 'block';
-    }
-    return;
-  }
   t.alive = false; t.hp = 0; t.deaths++;
   t.respawnT = 3;
   attacker.kills++;
@@ -528,11 +515,11 @@ function kill(t, attacker, opts) {
     ui.death.innerHTML = `<b>やられた！</b><br><span style="color:${attacker.color}">${attacker.name}</span> の ${attacker.weapon.name}<br><small id="respawnT"></small>`;
     ui.death.style.display = 'block';
   }
-  if (attacker.kills >= match.killTarget) endMatch(attacker);
+  if (match.teams ? teamScore(attacker.team) >= match.killTarget : attacker.kills >= match.killTarget) endMatch(attacker);
 }
 
 function respawn(f) {
-  const p = world.pickSpawn(fighters.filter(o => o !== f && o.alive).map(o => o.pos));
+  const p = world.pickSpawn(fighters.filter(o => o !== f && o.alive && !isAlly(o, f)).map(o => o.pos), match.teams ? f.team : -1);
   f.pos.copy(p);
   f.yaw = Math.atan2(p.x, p.z); // 中央を向く
   f.pitch = 0;
@@ -555,7 +542,7 @@ function updateProjectiles(dt) {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const l2 = dx * dx + dz * dz;
     for (const f of fighters) {
-      if (f === p.owner || !f.alive) continue;
+      if (f === p.owner || !f.alive || isAlly(f, p.owner)) continue; // 味方の弾はすり抜ける
       // 線分と円柱の当たり（水平面で最近点を求める）
       let t = l2 > 1e-9 ? ((f.pos.x - a.x) * dx + (f.pos.z - a.z) * dz) / l2 : 0;
       t = Math.max(0, Math.min(1, t));
@@ -568,7 +555,7 @@ function updateProjectiles(dt) {
     }
     if (tHit != null) {
       const hp = new THREE.Vector3(a.x + dx * tHit, a.y + dy * tHit, a.z + dz * tHit);
-      if (target && p.visualOnly) burst(hp, 0xff4466, 3, 3);
+      if (target && (p.visualOnly || online.on)) burst(hp, 0xff4466, 3, 3); // 対人戦の弾は見た目だけ（当たりはサーバー）
       else if (target) {
         const head = hp.y > target.pos.y + 1.5;
         if (p.wave) damage(target, p.dmg, p.owner, { wave: true, point: hp });
@@ -627,9 +614,14 @@ function updateHud() {
   }
   const sight = w.parts && w.parts.sight;
   ui.reticle.className = w.kind === 'gun' && adsDone && sight !== 'scope' ? sight : '';
-  const rival = Math.max(0, ...fighters.filter(o => o !== player).map(o => o.kills));
-  ui.score.innerHTML = (online.on ? `ルーム ${esc(online.room)}（${fighters.length}人） ・ ` : '') + `あなた <b>${player.kills}</b> ・ ライバル最高 <b>${rival}</b> ・ 目標 ${match.killTarget}キル`;
-  if (ui.board.style.display === 'block') renderBoard();
+  const room = online.on ? `ルーム ${esc(online.room)}（${fighters.length}人） ・ ` : '';
+  if (match.teams) {
+    ui.score.innerHTML = room + `<span style="color:${TEAMS[0].color}">青 <b>${teamScore(0)}</b></span> − <span style="color:${TEAMS[1].color}"><b>${teamScore(1)}</b> 赤</span> ・ あなたは<span style="color:${TEAMS[player.team].color}">${TEAMS[player.team].name}チーム</span> ・ 目標 ${match.killTarget}キル`;
+  } else {
+    const rival = Math.max(0, ...fighters.filter(o => o !== player).map(o => o.kills));
+    ui.score.innerHTML = room + `あなた <b>${player.kills}</b> ・ ライバル最高 <b>${rival}</b> ・ 目標 ${match.killTarget}キル`;
+  }
+  if (ui.board.style.display === 'block') ui.board.innerHTML = renderBoard();
   if (!player.alive) { const el = $('respawnT'); if (el) el.textContent = `${Math.ceil(player.respawnT)} 秒後に復活`; }
 }
 let skillsKey = '';
@@ -652,11 +644,14 @@ function renderSkills(f, w) {
   }
 }
 function renderBoard(title) {
-  const sorted = [...fighters].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-  const rows = sorted.map((f, i) => `<tr class="${f === player ? 'me' : ''}"><td>${i + 1}</td><td style="color:${f.color}">${esc(f.name)}</td>` +
-    `<td>${f.weapons.map(w => w.name).join(' / ')}</td><td>${f.kills}</td><td>${f.deaths}</td></tr>`).join('');
-  const html = `${title || ''}<table><tr><th>#</th><th>名前</th><th>武器</th><th>キル</th><th>デス</th></tr>${rows}</table>`;
-  return html;
+  const table = list => {
+    const sorted = [...list].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const rows = sorted.map((f, i) => `<tr class="${f === player ? 'me' : ''}"><td>${i + 1}</td><td style="color:${f.color}">${esc(f.name)}</td>` +
+      `<td>${f.weapons.map(w => w.name).join(' / ')}</td><td>${f.kills}</td><td>${f.deaths}</td></tr>`).join('');
+    return `<div class="tscroll"><table><tr><th>#</th><th>名前</th><th>武器</th><th>キル</th><th>デス</th></tr>${rows}</table></div>`;
+  };
+  if (!match.teams) return `${title || ''}${table(fighters)}`;
+  return (title || '') + [0, 1].map(t => `<h3 class="tname" style="color:${TEAMS[t].color}">${TEAMS[t].name}チーム　${teamScore(t)}キル</h3>${table(fighters.filter(f => f.team === t))}`).join('');
 }
 
 // ---------- プレイヤー入力 ----------
@@ -736,7 +731,7 @@ function playerInput() {
 
 // ---------- オンライン対戦 ----------
 // 自分の動きを 20 回/秒 送り、ほかの人の動きを受け取って表示する。
-// 当たり判定は撃った人の画面、ガードとパリィは受けた人の画面で決め、キル数はサーバーが数える。
+// 当たり判定・ダメージ・HP・やられた判定はサーバーが行う。ブラウザは「撃った・振った」を伝え、結果を表示するだけ。
 const online = { on: false, ws: null, sendT: 0, room: '', closing: false };
 const r3 = v => Math.round(v * 1000) / 1000;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -772,6 +767,7 @@ function addRemote(info) {
   if (byId(info.id)) return;
   const f = new DA.Fighter({ id: info.id, name: String(info.name).slice(0, 10), color: info.color, loadout: safeLoadout(info.loadout), shield: info.shield });
   f.isRemote = true;
+  f.team = info.team;
   f.kills = info.kills || 0; f.deaths = info.deaths || 0;
   f.alive = false; f.invulnT = 0;
   fighters.push(f);
@@ -821,9 +817,12 @@ function onNetMessage(m) {
   const f = m.id != null ? byId(m.id) : null;
   switch (m.t) {
     case 'welcome':
-      player.id = m.id; player.color = m.color;
+      player.id = m.id; player.color = m.color; player.team = m.team;
       online.room = m.room;
       match.killTarget = m.killTarget;
+      match.teams = !!m.teams;
+      if (match.teams) { removeFighterView(player); makeFighterView(player); } // 自分の色をチーム色に
+      respawn(player); // チーム戦なら自陣側から出る
       (m.players || []).forEach(addRemote);
       match.running = true; match.over = false;
       flashMsg(`ルーム「${m.room}」に参加`, 1.6);
@@ -866,17 +865,22 @@ function onNetMessage(m) {
       if (m.k === 'block') { if (f.shield) { sfx.shieldHit(volAt(f.pos)); if (f.view) f.view.shieldFlash = 1; } else sfx.clash(volAt(f.pos)); }
       if (m.k === 'parry') { sfx.parry(); burst(new THREE.Vector3(f.pos.x, f.pos.y + 1.3, f.pos.z), 0xffffff, 14, 6); }
       break;
-    case 'hit': { // 自分が当てられた：ガード・パリィを含めて自分の画面で判定する
-      const a = byId(m.from);
-      if (!a || !player.alive) break;
-      const dmg = Math.max(0, Math.min(200, +m.dmg || 0));
-      const res = damage(player, dmg, a, { melee: !!m.melee, wave: !!m.wave, headshot: !!m.head });
-      if (res === 'hit' && m.melee) { // 斬られたらノックバック
-        const dx = player.pos.x - a.pos.x, dz = player.pos.z - a.pos.z, dl = Math.max(0.01, Math.hypot(dx, dz));
-        player.vel.x += dx / dl * (3 + dmg / 15); player.vel.z += dz / dl * (3 + dmg / 15);
-      }
+    case 'hp': { // 自分の HP（サーバーが決める）。被弾ならその演出も
+      player.hp = Math.max(0, +m.hp || 0);
+      if (m.parried) { sfx.parry(); flashMsg('パリィ！', 0.7); shake = 0.1; burst(new THREE.Vector3(player.pos.x, player.pos.y + 1.3, player.pos.z), 0xffffff, 10, 5); break; }
+      if (m.blocked) { if (player.shield) { sfx.shieldHit(1); player.view.shieldFlash = 1; } else sfx.clash(1); }
+      if (m.dmg > 0) { hurtFlash(); sfx.hurt(); player.regenT = 0; }
+      if (Array.isArray(m.kb)) { player.vel.x += +m.kb[0] || 0; player.vel.z += +m.kb[1] || 0; }
       break;
     }
+    case 'hitmark': // 自分の攻撃が当たった（サーバーが確認した）
+      if (m.dmg > 0) showHitmark(!!m.head);
+      if (m.blocked) sfx.clash(0.5);
+      break;
+    case 'correct': // 動きがおかしいとサーバーが判断した：位置を戻す
+      if (Array.isArray(m.p)) { player.pos.set(+m.p[0] || 0, +m.p[1] || 0, +m.p[2] || 0); player.vel.set(0, 0, 0); }
+      break;
+    case 'ping': netSend('pong', { s: m.s }); break;
     case 'parried': // 自分の攻撃が弾かれた
       player.staggerT = 0.9; player.swingT = -1; player.dashT = 0;
       sfx.parry(); flashMsg('弾かれた！', 0.7);
@@ -885,6 +889,12 @@ function onNetMessage(m) {
       applyScores(m.scores);
       const v = byId(m.victim), k = m.killer != null ? byId(m.killer) : null;
       if (v && v.isRemote) { v.alive = false; burst(new THREE.Vector3(v.pos.x, v.pos.y + 1.1, v.pos.z), v.color, 30, 9); sfx.death(); }
+      if (v === player && player.alive) {
+        player.alive = false; player.hp = 0; player.respawnT = 3;
+        burst(new THREE.Vector3(player.pos.x, player.pos.y + 1.1, player.pos.z), player.color, 30, 9); sfx.death();
+        ui.death.innerHTML = `<b>やられた！</b><br>` + (k ? `<span style="color:${k.color}">${esc(k.name)}</span> の ${esc(m.weapon || '')}` : '') + `<br><small id="respawnT"></small>`;
+        ui.death.style.display = 'block';
+      }
       if (v) addFeed(k ? `<b style="color:${k.color}">${esc(k.name)}</b> ${esc(m.how || '▸')} ${esc(m.weapon || '')} <b style="color:${v.color}">${esc(v.name)}</b>`
                        : `<b style="color:${v.color}">${esc(v.name)}</b> がやられた`);
       if (k === player && v !== player) { sfx.kill(); flashMsg(`${v ? v.name : ''} を倒した`, 1.2); }
@@ -895,7 +905,9 @@ function onNetMessage(m) {
       const w = byId(m.winner) || player;
       match.over = true; match.running = false;
       if (document.pointerLockElement) document.exitPointerLock();
-      ui.result.querySelector('.inner').innerHTML = renderBoard(`<h2>${w === player ? '勝利！' : `${esc(w.name)} の勝ち`}</h2><p>${Math.round(m.restartIn / 1000)}秒後に次の試合が始まります</p>`);
+      const won = match.teams ? m.team === player.team : w === player;
+      const head = match.teams ? `${TEAMS[m.team] ? TEAMS[m.team].name : ''}チームの勝ち` : `${esc(w.name)} の勝ち`;
+      ui.result.querySelector('.inner').innerHTML = renderBoard(`<h2>${won ? '勝利！' : '敗北'}</h2><p>${head} ・ ${Math.round(m.restartIn / 1000)}秒後に次の試合が始まります</p>`);
       ui.result.style.display = 'flex';
       break;
     }
@@ -923,7 +935,7 @@ function connectOnline(opts) {
   let ws;
   try { ws = new WebSocket(url); } catch (e) { netFailed('接続先のアドレスが正しくありません'); return; }
   online.ws = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', room: opts.online.room, name: opts.name, loadout: opts.loadout, shield: opts.shield, killTarget: opts.killTarget }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', room: opts.online.room, name: opts.name, loadout: opts.loadout, shield: opts.shield, killTarget: opts.killTarget, teams: !!opts.teams }));
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } onNetMessage(m); };
   ws.onclose = () => { if (!online.closing) netFailed(online.error || 'サーバーとの接続が切れました（サーバーが起動しているか、アドレスが正しいか確認してください）'); };
 }
@@ -950,7 +962,9 @@ function startMatch(opts) {
   ui.feed.innerHTML = '';
 
   closeOnline();
-  player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
+  match.teams = !!opts.teams;
+  player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: match.teams ? TEAMS[0].color : '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
+  player.team = 0;
   fighters = [player];
   const rnd = Math.random;
   for (let i = 0; i < (opts.online ? 0 : opts.bots); i++) {
@@ -962,6 +976,7 @@ function startMatch(opts) {
     const b = new DA.Fighter({ id: i + 1, name: BOT_NAMES[i % BOT_NAMES.length], color: BOT_COLORS[i % BOT_COLORS.length], loadout: lo, isBot: true,
       shield: sr < 0.3 ? 'buckler' : sr < 0.45 ? 'tower' : 'none' });
     b.brain = DA.AI.createBrain(opts.difficulty);
+    if (match.teams) { b.team = i % 2 === 0 ? 1 : 0; b.color = TEAMS[b.team].color; } // 交互に振り分けて人数をそろえる
     fighters.push(b);
   }
   fighters.forEach(makeFighterView);
@@ -987,8 +1002,9 @@ function setPaused(p) {
 function endMatch(winner) {
   match.over = true; match.running = false;
   if (document.pointerLockElement) document.exitPointerLock();
-  const won = winner === player;
-  ui.result.querySelector('.inner').innerHTML = renderBoard(`<h2>${won ? '勝利！' : `${winner.name} の勝ち`}</h2>`);
+  const won = match.teams ? winner.team === player.team : winner === player;
+  const head = match.teams ? `${TEAMS[winner.team].name}チームの勝ち` : `${esc(winner.name)} の勝ち`;
+  ui.result.querySelector('.inner').innerHTML = renderBoard(`<h2>${won ? '勝利！' : '敗北'}</h2><p>${head}</p>`);
   ui.result.style.display = 'flex';
 }
 function quitMatch() {
@@ -1020,6 +1036,7 @@ function update(dt) {
   match.time += dt;
   for (const f of fighters) {
     if (f.isRemote) continue;
+    if (online.on) f.regenT = -1e9; // 対人戦の自然回復はサーバーが行う
     if (!f.alive) { f.respawnT -= dt; if (f.respawnT <= 0) respawn(f); continue; }
     const inp = f === player ? playerInput() : DA.AI.think(f, hooks, dt);
     f.step(dt, inp, hooks);

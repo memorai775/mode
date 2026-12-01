@@ -1,0 +1,13 @@
+# Render（https://render.com）でオンライン対戦サーバーを公開するための設定
+# Render の「New → Blueprint」でこのリポジトリを選ぶと、この内容でサーバーが作られます。
+services:
+  - type: web
+    name: blade-bullet-arena
+    runtime: node
+    plan: free
+    buildCommand: cd server && npm ci --omit=dev
+    startCommand: node server/server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "20"

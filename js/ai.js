@@ -61,7 +61,7 @@ function think(bot, game, dt) {
     B.retarget = 0.5 + Math.random() * 0.4;
     let best = null, bestScore = Infinity;
     for (const f of game.fighters) {
-      if (f === bot || !f.alive) continue;
+      if (f === bot || !f.alive || (game.teams && f.team === bot.team)) continue; // 味方は狙わない
       let s = f.pos.distanceTo(bot.pos);
       if (!hasLOS(game, bot, f)) s += 25;
       if (f === B.target) s -= 5; // 標的を頻繁に変えない

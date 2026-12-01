@@ -67,7 +67,7 @@ class Fighter {
     this.recoil = Math.max(0, this.recoil - dt * 6);
 
     // 武器の持ち替え
-    if (inp.switchTo >= 0 && inp.switchTo !== this.slot && inp.switchTo < this.weapons.length && this.swingT < 0) {
+    if (inp.switchTo >= 0 && inp.switchTo !== this.slot && inp.switchTo < this.weapons.length && this.swingT < 0 && this.dashT <= 0) { // 突進中は持ち替えない
       this.slot = inp.switchTo; this.switchT = SWITCH_TIME; this.reloadT = 0; this.guard = false; this.aiming = false;
       game.onSwitch(this);
     }

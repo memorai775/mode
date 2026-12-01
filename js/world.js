@@ -1,14 +1,12 @@
-// アリーナと当たり判定（箱・坂・階段で高低差をつくる）
+// アリーナの描画とボット用の経路探索（形と当たり判定は js/map.js）
 (function (DA) {
 'use strict';
 
-const ARENA = 56;       // 中心から外壁までの距離（112m 四方）
-const STEP = 0.45;      // 歩いて上れる段差の高さ
-const RAMP_CLIMB = 0.6; // 坂に乗れる高さの余裕
+const ARENA = DA.ARENA;
 
 function createWorld(scene, renderer) {
-  const colliders = []; // 箱 {minX,maxX,minZ,maxZ,top,mesh}
-  const ramps = [];     // 坂 {minX,maxX,minZ,maxZ,axis,h0,h1,top}
+  const map = DA.buildMap();
+  const col = DA.createCollision(map);
 
   // ---------- 床（コンクリート） ----------
   const gc = document.createElement('canvas'); gc.width = gc.height = 128;
@@ -25,191 +23,34 @@ function createWorld(scene, renderer) {
   floor.receiveShadow = true;
   scene.add(floor);
 
+  // ---------- マップの形（js/map.js）を描く ----------
   const mats = {};
   const mat = color => mats[color] || (mats[color] = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0 }));
-
-  function addBox(x, z, w, d, h, color) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
-    m.position.set(x, h / 2, z);
+  for (const b of map.boxes) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), mat(b.color));
+    m.position.set(b.x, b.h / 2, b.z);
     m.castShadow = m.receiveShadow = true;
     scene.add(m);
-    colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top: h, mesh: m });
   }
-
-  // 坂：axis 方向に長さ len、幅 wid。座標が小さい側の高さ h0、大きい側の高さ h1
-  function addRamp(x, z, axis, len, wid, h0, h1, color) {
+  for (const r of map.ramps) {
     const s = new THREE.Shape();
-    s.moveTo(-len / 2, 0); s.lineTo(len / 2, 0); s.lineTo(len / 2, h1); s.lineTo(-len / 2, h0); s.lineTo(-len / 2, 0);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: wid, bevelEnabled: false });
-    geo.translate(0, 0, -wid / 2);
-    const m = new THREE.Mesh(geo, mat(color));
-    if (axis === 'z') m.rotation.y = -Math.PI / 2; // 長さ方向を +Z に向ける
-    m.position.set(x, 0, z);
+    s.moveTo(-r.len / 2, 0); s.lineTo(r.len / 2, 0); s.lineTo(r.len / 2, r.h1); s.lineTo(-r.len / 2, r.h0); s.lineTo(-r.len / 2, 0);
+    const geo = new THREE.ExtrudeGeometry(s, { depth: r.wid, bevelEnabled: false });
+    geo.translate(0, 0, -r.wid / 2);
+    const m = new THREE.Mesh(geo, mat(r.color));
+    if (r.axis === 'z') m.rotation.y = -Math.PI / 2; // 長さ方向を +Z に向ける
+    m.position.set(r.x, 0, r.z);
     m.castShadow = m.receiveShadow = true;
     scene.add(m);
-    const hx = axis === 'x' ? len / 2 : wid / 2, hz = axis === 'x' ? wid / 2 : len / 2;
-    ramps.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, axis, h0, h1, top: Math.max(h0, h1) });
   }
+  const { colliders, ramps, rampHeight, clearAt, surfaceAt, pushOut, groundAt, segHit } = col;
 
-  // 階段：(x,z) を下端として、axis 方向に dir（+1/-1）へ from の高さから to の高さまで上る
-  function addStairs(x, z, axis, dir, from, to, wid, depth, color) {
-    const n = Math.ceil((to - from) / 0.38);
-    const rise = (to - from) / n;
-    for (let i = 1; i <= n; i++) {
-      const off = (i - 0.5) * depth * dir;
-      addBox(axis === 'x' ? x + off : x, axis === 'z' ? z + off : z, axis === 'x' ? depth : wid, axis === 'z' ? depth : wid, from + rise * i, color);
-    }
-  }
-
-  const C = { wall: 0x8f8f89, plaza: 0x76746c, tower: 0x5a5d5b, base: 0x6b6a63, ramp: 0x84837b, ridge: 0x857f6c,
-              rust: 0x7f5640, olive: 0x59664f, steel: 0x6c7480, sand: 0x958f7e, dark: 0x4d504f };
-
-  // 外壁
-  addBox(0, -ARENA, ARENA * 2 + 2, 2, 8, C.wall);
-  addBox(0, ARENA, ARENA * 2 + 2, 2, 8, C.wall);
-  addBox(-ARENA, 0, 2, ARENA * 2, 8, C.wall);
-  addBox(ARENA, 0, 2, ARENA * 2, 8, C.wall);
-
-  // 中央の広場（高さ2.4）と四方の坂
-  const PH = 2.4;
-  addBox(0, 0, 16, 16, PH, C.plaza);
-  addRamp(0, -12.5, 'z', 9, 4, 0, PH, C.ramp);
-  addRamp(0, 12.5, 'z', 9, 4, PH, 0, C.ramp);
-  addRamp(-12.5, 0, 'x', 9, 4, 0, PH, C.ramp);
-  addRamp(12.5, 0, 'x', 9, 4, PH, 0, C.ramp);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(sx * 6, sz * 6, 1.6, 1.6, PH + 1.1, C.dark); // 広場の遮蔽物
-
-  // 中央の塔（高さ5.4）と、広場から上る階段2本
-  const TH = 5.4;
-  addBox(0, 0, 5, 5, TH, C.tower);
-  addStairs(7.6, -1.4, 'x', -1, PH, TH, 2, 0.65, C.tower);
-  addStairs(-7.6, 1.4, 'x', 1, PH, TH, 2, 0.65, C.tower);
-  for (const sx of [-1, 1]) addBox(sx * 2.2, sx * 2.2, 0.6, 0.6, TH + 1.1, C.dark); // 塔の上の胸壁
-
-  // 四隅の高台（高さ4.2）、中央向きの長い坂と胸壁
-  const BH = 4.2;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const bx = sx * 40, bz = sz * 40;
-    addBox(bx, bz, 12, 12, BH, C.base);
-    addRamp(bx - sx * 13, bz - sz * 3, 'x', 14, 4, sx > 0 ? 0 : BH, sx > 0 ? BH : 0, C.ramp);
-    addBox(bx, bz - sz * 5.7, 10, 0.6, BH + 1.1, C.dark);
-    addBox(bx - sx * 5.7, bz + sz * 2.5, 0.6, 5, BH + 1.1, C.dark);
-  }
-
-  // 広場を囲む4本の尾根（坂→平ら→坂、高さ1.8）
-  const RH = 1.8;
-  for (const s of [-1, 1]) {
-    addRamp(-11, s * 26, 'x', 6, 5, 0, RH, C.ridge);
-    addBox(0, s * 26, 16, 5, RH, C.ridge);
-    addRamp(11, s * 26, 'x', 6, 5, RH, 0, C.ridge);
-    addRamp(s * 26, -11, 'z', 6, 5, 0, RH, C.ridge);
-    addBox(s * 26, 0, 5, 16, RH, C.ridge);
-    addRamp(s * 26, 11, 'z', 6, 5, RH, 0, C.ridge);
-  }
-
-  // コンテナ（左右対称）
-  for (const s of [-1, 1]) {
-    addBox(s * 16, -42, 2.6, 6.5, 2.6, C.rust);
-    addBox(s * 16, 42, 2.6, 6.5, 2.6, C.olive);
-    addBox(-42, s * 16, 6.5, 2.6, 2.6, C.steel);
-    addBox(42, s * 16, 6.5, 2.6, 2.6, C.rust);
-    addBox(s * 40, 0, 2.6, 6.5, 5.2, C.olive); // 2段積み
-    addBox(0, s * 40, 6.5, 2.6, 5.2, C.steel);
-    addBox(s * 16, s * 14, 6.5, 2.6, 2.6, C.sand);
-    addBox(-s * 16, s * 14, 2.6, 6.5, 2.6, C.sand);
-  }
-
-  // ---------- 判定 ----------
-  function rampHeight(r, x, z) {
-    const t = r.axis === 'x' ? (x - r.minX) / (r.maxX - r.minX) : (z - r.minZ) / (r.maxZ - r.minZ);
-    return r.h0 + (r.h1 - r.h0) * Math.max(0, Math.min(1, t));
-  }
-
-  function clearAt(x, z, r) {
-    for (const c of colliders.concat(ramps)) if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return false;
-    return true;
-  }
-
-  function pushCircle(pos, r, c) {
-    const cx = Math.max(c.minX, Math.min(pos.x, c.maxX));
-    const cz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
-    const dx = pos.x - cx, dz = pos.z - cz;
-    const d2 = dx * dx + dz * dz;
-    if (d2 >= r * r) return;
-    if (d2 > 1e-8) {
-      const d = Math.sqrt(d2);
-      pos.x += (dx / d) * (r - d); pos.z += (dz / d) * (r - d);
-    } else {
-      const o = [[pos.x - c.minX + r, -1, 0], [c.maxX - pos.x + r, 1, 0], [pos.z - c.minZ + r, 0, -1], [c.maxZ - pos.z + r, 0, 1]].sort((a, b) => a[0] - b[0])[0];
-      pos.x += o[1] * o[0]; pos.z += o[2] * o[0];
-    }
-  }
-  // 円柱（ファイター）を障害物から押し出す。低い段差は押し出さずに上らせる
-  function pushOut(pos, r, feetY) {
-    for (const c of colliders) if (c.top - feetY > STEP) pushCircle(pos, r, c);
-    for (const c of ramps) {
-      const cx = Math.max(c.minX, Math.min(pos.x, c.maxX)), cz = Math.max(c.minZ, Math.min(pos.z, c.maxZ));
-      if (rampHeight(c, cx, cz) - feetY > RAMP_CLIMB) pushCircle(pos, r, c); // 坂の側面
-    }
-  }
-
-  function groundAt(x, z, r, feetY) {
-    let g = 0;
-    for (const c of colliders)
-      if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ && feetY >= c.top - STEP) g = Math.max(g, c.top);
-    for (const c of ramps)
-      if (x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) {
-        const h = rampHeight(c, x, z);
-        if (feetY >= h - RAMP_CLIMB) g = Math.max(g, h);
-      }
-    return g;
-  }
-
-  // 線分と箱（y は 0〜top）の交差範囲 [t0,t1]
-  function slab(ax, ay, az, dx, dy, dz, c, tMax) {
-    let t0 = 0, t1 = tMax;
-    for (const [o, d, mn, mx] of [[ax, dx, c.minX, c.maxX], [ay, dy, 0, c.top], [az, dz, c.minZ, c.maxZ]]) {
-      if (Math.abs(d) < 1e-9) { if (o < mn || o > mx) return null; continue; }
-      let ta = (mn - o) / d, tb = (mx - o) / d;
-      if (ta > tb) { const t = ta; ta = tb; tb = t; }
-      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-      if (t0 > t1) return null;
-    }
-    return [t0, t1];
-  }
-  // 線分 a→b が最初に箱・坂・床にぶつかる割合 t（0〜1）。なければ null
-  function segHit(ax, ay, az, bx, by, bz) {
-    const dx = bx - ax, dy = by - ay, dz = bz - az;
-    let best = null;
-    if (by < 0 && ay >= 0) best = ay / (ay - by);
-    for (const c of colliders) {
-      const s = slab(ax, ay, az, dx, dy, dz, c, best == null ? 1 : best);
-      if (s) best = s[0];
-    }
-    const len = Math.hypot(dx, dy, dz);
-    for (const c of ramps) {
-      const s = slab(ax, ay, az, dx, dy, dz, c, best == null ? 1 : best);
-      if (!s) continue;
-      const n = Math.max(2, Math.ceil((s[1] - s[0]) * len / 0.25));
-      for (let i = 0; i <= n; i++) {
-        const t = s[0] + (s[1] - s[0]) * (i / n);
-        if (ay + dy * t < rampHeight(c, ax + dx * t, az + dz * t)) { best = t; break; }
-      }
-    }
-    return best;
-  }
-
-  // ---------- 出現地点 ----------
-  const spawns = [];
-  for (let a = 0; a < 24; a++) {
-    const ang = (a / 24) * Math.PI * 2, r = a % 2 ? 47 : 33;
-    let x = Math.cos(ang) * r, z = Math.sin(ang) * r;
-    for (let k = 0; k < 40 && !clearAt(x, z, 2.5); k++) { x = Math.cos(ang) * r + (Math.random() - 0.5) * 8; z = Math.sin(ang) * r + (Math.random() - 0.5) * 8; }
-    if (clearAt(x, z, 2.5)) spawns.push(new THREE.Vector3(x, 0, z));
-  }
-  function pickSpawn(others) {
-    let best = spawns[0], bestD = -1;
-    for (const s of spawns) {
+  // ---------- 出現地点（チーム戦では左右に分かれる） ----------
+  const spawns = DA.spawnPoints(col).map(p => new THREE.Vector3(p.x, 0, p.z));
+  function pickSpawn(others, team) {
+    const list = team === 0 || team === 1 ? spawns.filter(s => (team === 0 ? s.x < -5 : s.x > 5)) : spawns;
+    let best = list[0], bestD = -1;
+    for (const s of list) {
       let d = Infinity;
       for (const o of others) d = Math.min(d, s.distanceTo(o));
       d += Math.random() * 10;
@@ -221,12 +62,6 @@ function createWorld(scene, renderer) {
   // ---------- ボット用の経路探索（1m グリッド + A*） ----------
   const N = ARENA * 2;
   const navH = new Float32Array(N * N), navOk = new Uint8Array(N * N);
-  function surfaceAt(x, z) {
-    let g = 0;
-    for (const c of colliders) if (x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) g = Math.max(g, c.top);
-    for (const c of ramps) if (x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) g = Math.max(g, rampHeight(c, x, z));
-    return g;
-  }
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = -ARENA + i + 0.5, z = -ARENA + j + 0.5;
     const hs = [surfaceAt(x, z)];

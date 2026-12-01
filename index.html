@@ -80,6 +80,8 @@
   #death { position:absolute; left:50%; top:40%; transform:translate(-50%,-50%); text-align:center; display:none; font-size:18px; line-height:1.7;
     background:rgba(18,20,23,.88); border-top:3px solid var(--danger); padding:16px 32px; border-radius:2px; }
   #death b { font-size:28px; color:var(--danger); letter-spacing:.05em; }
+  .tname { margin:12px 0 4px; font-size:16px; font-family:"Barlow Condensed","Noto Sans JP",sans-serif; letter-spacing:.06em; }
+  .tscroll { overflow-x:auto; }
   #board { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:none; background:rgba(18,20,23,.92); border-top:3px solid var(--accent); border-radius:2px; padding:16px; }
 
   table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
@@ -218,12 +220,13 @@
       <div id="settings">
         <label>対戦の種類<select id="mode"><option value="bots">ボット戦</option><option value="online">オンライン対戦</option></select></label>
         <label>名前<input id="pname" maxlength="10"></label>
+        <label>ルール<select id="rule"><option value="ffa">個人戦</option><option value="team">チーム戦（青・赤）</option></select></label>
         <label class="onl">サーバー<input id="server" placeholder="例：192.168.0.10:3000" spellcheck="false"></label>
         <label class="onl">ルーム名<input id="room" maxlength="20" spellcheck="false"></label>
         <label class="bot">ボットの数<select id="bots"><option value="1">1</option><option value="3">3</option><option value="5">5</option><option value="7">7</option></select></label>
         <label>勝利キル数<select id="kills"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="25">25</option></select></label>
         <label class="bot">ボットの強さ<select id="diff"><option value="easy">やさしい</option><option value="normal">ふつう</option><option value="hard">つよい</option></select></label>
-        <p id="onlineNote" class="onl">同じサーバー・同じルーム名の人どうしで対戦します（最大8人）。勝利キル数はルームを最初に作った人の設定になります。</p>
+        <p id="onlineNote" class="onl">同じサーバー・同じルーム名の人どうしで対戦します（最大8人）。ルールと勝利キル数は、ルームを最初に作った人の設定になります。チーム戦の勝利キル数はチームの合計です。</p>
       </div>
     </div>
     <div id="lfoot">
@@ -240,6 +243,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="js/weapons.js"></script>
 <script src="js/models.js"></script>
+<script src="js/map.js"></script>
 <script src="js/world.js"></script>
 <script src="js/fighter.js"></script>
 <script src="js/ai.js"></script>
