@@ -144,8 +144,8 @@
   .skl span { color:var(--dim); font-size:12px; }
   .skl em { grid-column:2 / -1; font-style:normal; color:var(--accent); font-size:12px; }
   #settings { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
-  #settings.online .bot, #settings:not(.online) .onl { display:none; }
-  #onlineNote { grid-column:1/-1; font-size:12px; color:var(--dim); margin:0; }
+  #settings.online .bot, #settings:not(.online) .onl, #settings.practice .bot, #settings.practice .match, #settings:not(.practice) .prc { display:none; }
+  #onlineNote, #practiceNote { grid-column:1/-1; font-size:12px; color:var(--dim); margin:0; }
   #settings label { font-size:12px; color:var(--dim); display:flex; flex-direction:column; gap:4px; }
   #settings input, #settings select { font:inherit; font-size:16px; color:var(--fg); background:var(--panel2); border:1px solid var(--line); border-radius:2px; padding:6px 8px; min-width:0; }
   #lfoot { grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -218,14 +218,15 @@
     </div>
     <div class="card" style="grid-column:1/-1">
       <div id="settings">
-        <label>対戦の種類<select id="mode"><option value="bots">ボット戦</option><option value="online">オンライン対戦</option></select></label>
+        <label>対戦の種類<select id="mode"><option value="bots">ボット戦</option><option value="online">オンライン対戦</option><option value="practice">練習場（試し打ち）</option></select></label>
         <label>名前<input id="pname" maxlength="10"></label>
-        <label>ルール<select id="rule"><option value="ffa">個人戦</option><option value="team">チーム戦（青・赤）</option></select></label>
+        <label class="match">ルール<select id="rule"><option value="ffa">個人戦</option><option value="team">チーム戦（青・赤）</option></select></label>
         <label class="onl">サーバー<input id="server" placeholder="例：192.168.0.10:3000" spellcheck="false"></label>
         <label class="onl">ルーム名<input id="room" maxlength="20" spellcheck="false"></label>
         <label class="bot">ボットの数<select id="bots"><option value="1">1</option><option value="3">3</option><option value="5">5</option><option value="7">7</option></select></label>
-        <label>勝利キル数<select id="kills"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="25">25</option></select></label>
+        <label class="match">勝利キル数<select id="kills"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="25">25</option></select></label>
         <label class="bot">ボットの強さ<select id="diff"><option value="easy">やさしい</option><option value="normal">ふつう</option><option value="hard">つよい</option></select></label>
+        <p class="prc" id="practiceNote">動かない的・左右や前後に動く的・跳ねる的・ガードする剣士・シールドを張る的を撃って、武器の感触やダメージを確かめられます。的は倒しても1.5秒で復活します。武器を変えるときは Esc →「試合をやめて武器を変える」。</p>
         <p id="onlineNote" class="onl">同じサーバー・同じルーム名の人どうしで対戦します（最大8人）。ルールと勝利キル数は、ルームを最初に作った人の設定になります。チーム戦の勝利キル数はチームの合計です。</p>
       </div>
     </div>

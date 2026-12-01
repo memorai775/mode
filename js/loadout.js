@@ -113,6 +113,7 @@ function render() {
   if (!state.server && /^https?:$/.test(location.protocol)) state.server = location.host;
   $('server').value = state.server || ''; $('room').value = state.room || 'room1';
   $('settings').classList.toggle('online', state.mode === 'online');
+  $('settings').classList.toggle('practice', state.mode === 'practice');
   rebuildPreview();
 }
 
@@ -144,13 +145,13 @@ $('bots').addEventListener('change', e => { state.bots = +e.target.value; save()
 $('kills').addEventListener('change', e => { state.killTarget = +e.target.value; save(); });
 $('diff').addEventListener('change', e => { state.difficulty = e.target.value; save(); });
 $('rule').addEventListener('change', e => { state.rule = e.target.value; save(); });
-$('mode').addEventListener('change', e => { state.mode = e.target.value; save(); $('settings').classList.toggle('online', state.mode === 'online'); });
+$('mode').addEventListener('change', e => { state.mode = e.target.value; save(); $('settings').classList.toggle('online', state.mode === 'online'); $('settings').classList.toggle('practice', state.mode === 'practice'); });
 $('server').addEventListener('input', e => { state.server = e.target.value.trim().slice(0, 120); save(); });
 $('room').addEventListener('input', e => { state.room = e.target.value.trim().slice(0, 20); save(); });
 
 function go() {
   $('loadout').style.display = 'none';
-  DA.game.startMatch({ teams: state.rule === 'team', online: state.mode === 'online' ? { server: state.server, room: state.room || 'room1' } : null,
+  DA.game.startMatch({ practice: state.mode === 'practice', teams: state.rule === 'team', online: state.mode === 'online' ? { server: state.server, room: state.room || 'room1' } : null,
     loadout: JSON.parse(JSON.stringify(state.loadout)), shield: state.shield, name: state.name.trim() || 'あなた', bots: state.bots, killTarget: state.killTarget, difficulty: state.difficulty });
 }
 function show() {

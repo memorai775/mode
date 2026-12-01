@@ -7,8 +7,13 @@ const STEP = 0.45;      // 歩いて上れる段差の高さ
 const RAMP_CLIMB = 0.6; // 坂に乗れる高さの余裕
 
 // ---------- マップの形 ----------
-// variant: 'standard'（ボット戦）／ 'pvp'（オンライン対戦。遮蔽物を増やした版）
+// 練習場：プレイヤーは (0, 42) から -Z 方向を向く。床に距離の線を引く
+const RANGE_START = { x: 0, z: 42 };
+const RANGE_MARKS = [5, 10, 15, 20, 30, 50];
+
+// variant: 'standard'（ボット戦）／ 'pvp'（オンライン対戦。遮蔽物を増やした版）／ 'range'（練習場）
 function buildMap(variant) {
+  if (variant === 'range') return buildRange();
   const boxes = [];  // {x,z,w,d,h,color}
   const ramps = [];  // {x,z,axis,len,wid,h0,h1,color}  axis 方向に長さ len。座標が小さい側の高さ h0、大きい側 h1
   const addBox = (x, z, w, d, h, color) => boxes.push({ x, z, w, d, h, color });
@@ -95,6 +100,24 @@ function buildMap(variant) {
     for (const [x, z, w, d, h, c] of COVER) for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(sx * x, sz * z, w, d, h, c);
   }
   return { ARENA, boxes, ramps, variant: variant || 'standard' };
+}
+
+function buildRange() {
+  const boxes = [], ramps = [];
+  const addBox = (x, z, w, d, h, color) => boxes.push({ x, z, w, d, h, color });
+  addBox(0, -ARENA, ARENA * 2 + 2, 2, 8, 0x8f8f89);
+  addBox(0, ARENA, ARENA * 2 + 2, 2, 8, 0x8f8f89);
+  addBox(-ARENA, 0, 2, ARENA * 2, 8, 0x8f8f89);
+  addBox(ARENA, 0, 2, ARENA * 2, 8, 0x8f8f89);
+  // 床の距離の線（ごく薄い板なので歩いても引っかからない）
+  for (const d of RANGE_MARKS) addBox(0, RANGE_START.z - d, 40, 0.12, 0.02, d % 10 === 0 ? 0xd4a23c : 0xb9b5aa);
+  // 撃つ位置の台と、横の遮蔽物（隠れて撃つ練習用）
+  addBox(0, RANGE_START.z + 3, 10, 2, 0.3, 0x6b6a63);
+  addBox(-8, RANGE_START.z - 2, 2.5, 0.7, 1.3, 0x8a877d);
+  addBox(8, RANGE_START.z - 2, 2.5, 0.7, 1.3, 0x8a877d);
+  addBox(-22, 20, 2, 6, 2.4, 0x67696a);
+  addBox(22, 20, 2, 6, 2.4, 0x67696a);
+  return { ARENA, boxes, ramps, variant: 'range' };
 }
 
 // ---------- 当たり判定 ----------
@@ -220,7 +243,7 @@ function spawnPoints(col, rand) {
   return pts;
 }
 
-const api = { ARENA, STEP, buildMap, createCollision, segCylinder, spawnPoints };
+const api = { ARENA, STEP, RANGE_START, RANGE_MARKS, buildMap, createCollision, segCylinder, spawnPoints };
 root.DA = Object.assign(root.DA || {}, api);
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

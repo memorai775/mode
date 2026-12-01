@@ -204,6 +204,63 @@ const match = { running: false, paused: false, over: false, killTarget: 15, time
 // チーム戦：0 = 青、1 = 赤
 const TEAMS = [{ name: '青', color: '#4f86c6' }, { name: '赤', color: '#c0504a' }];
 const isAlly = (a, b) => match.teams && a !== b && a.team === b.team;
+
+// ---------- 練習場（試し打ち）の的 ----------
+// move: none（動かない）／ side（左右）／ fwd（前後）／ jump（一定間隔で跳ねる）。guard: cycle（一定間隔でガード）／ always
+const RS = DA.RANGE_START;
+const DUMMIES = [
+  { name: '静止 5m', x: -4, d: 5 },
+  { name: '静止 15m', x: -2, d: 15 },
+  { name: '静止 30m', x: 0, d: 30 },
+  { name: '静止 50m', x: 2, d: 50 },
+  { name: '左右 15m', x: 8, d: 15, move: 'side', amp: 4, period: 3 },
+  { name: '左右・速い 25m', x: 10, d: 25, move: 'side', amp: 5, period: 1.6 },
+  { name: '前後 13〜27m', x: 16, d: 20, move: 'fwd', amp: 7, period: 5 },
+  { name: '跳ねる 20m', x: -10, d: 20, move: 'jump', period: 2 },
+  { name: 'ガードする剣士 8m', x: -8, d: 8, guard: 'cycle', weapons: ['katana', 'longsword'] },
+  { name: 'シールド 12m', x: 10, d: 12, guard: 'always', shield: 'tower' },
+];
+const practice = { on: false, hits: [], kills: 0, last: null };
+function makeDummies() {
+  return DUMMIES.map((d, i) => {
+    const f = new DA.Fighter({ id: 100 + i, name: d.name, color: '#9a968a', shield: d.shield,
+      loadout: (d.weapons || ['pistol', 'katana']).map(t => DA.makeConfig(t, '#6c7480')) });
+    f.isDummy = true; f.spec = d; f.home = new THREE.Vector3(d.x, 0, RS.z - d.d); f.phase = i * 0.37;
+    return f;
+  });
+}
+function updateDummy(f, dt) {
+  const d = f.spec;
+  if (!f.alive) { f.respawnT -= dt; if (f.respawnT <= 0) respawn(f); return; }
+  const t = match.time + f.phase, w = Math.PI * 2 / (d.period || 1);
+  const prev = f.pos.clone();
+  f.pos.copy(f.home);
+  if (d.move === 'side') f.pos.x += Math.sin(t * w) * d.amp;
+  if (d.move === 'fwd') f.pos.z += Math.sin(t * w) * d.amp;
+  if (d.move === 'jump') { const ph = t % d.period, v = Math.sqrt(2 * 20 * 2.2), air = 2 * v / 20; f.pos.y = ph < air ? v * ph - 10 * ph * ph : 0; }
+  f.vel.copy(f.pos).sub(prev).divideScalar(Math.max(dt, 1e-3));
+  f.walkT += dt * Math.hypot(f.vel.x, f.vel.z) * 1.6;
+  if (player) f.yaw = Math.atan2(-(player.pos.x - f.pos.x), -(player.pos.z - f.pos.z)); // いつもこちらを向く
+  if (d.guard === 'always') { f.guard = true; f.guardT = 1; }
+  else if (d.guard === 'cycle') { f.slot = 0; const g = t % 3; f.guard = g < 1.5; f.guardT = g; }
+  f.invulnT = 0;
+  f.regenT += dt;
+  if (f.regenT > 3) f.hp = F.MAX_HP; // 3秒当てなければ体力が戻る
+}
+// 当てたダメージを数字で浮かべる
+function damageNumber(point, amount, head, blocked) {
+  const c = document.createElement('canvas'); c.width = 160; c.height = 64;
+  const x = c.getContext('2d');
+  x.font = 'bold 46px "Barlow Condensed", system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const text = blocked ? `${amount} ガード` : String(amount);
+  x.lineWidth = 7; x.strokeStyle = 'rgba(0,0,0,.75)'; x.strokeText(text, 80, 32);
+  x.fillStyle = blocked ? '#8cc8ff' : head ? '#ffd166' : '#ffffff'; x.fillText(text, 80, 32);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  sp.scale.set(1.6, 0.64, 1);
+  sp.position.copy(point).add(new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.3, 0));
+  sp.renderOrder = 10;
+  addFx(sp, 0.9, fx => { sp.position.y += 0.012; sp.material.opacity = Math.min(1, fx.life / fx.max * 2); if (fx.life <= 0) { sp.material.map.dispose(); sp.material.dispose(); } });
+}
 const teamScore = team => fighters.filter(f => f.team === team).reduce((s, f) => s + f.kills, 0);
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -490,9 +547,11 @@ function damage(t, amount, attacker, opts) {
         sfx.parry();
         if (t === player) flashMsg('パリィ！', 0.7);
         if (attacker === player) flashMsg('弾かれた！', 0.7);
+        if (practice.on && attacker === player) damageNumber(point, 0, false, true);
         return 'parry';
       }
       amount *= 1 - t.guardReduce(opts.melee ? 'melee' : opts.wave ? 'wave' : 'bullet');
+      opts.blocked = true;
       burst(point, 0xffe9a8, 8, 5);
       if (t.shield) { sfx.shieldHit(volAt(t.pos)); if (t.view) t.view.shieldFlash = 1; } else sfx.clash(volAt(t.pos));
       t.vel.x -= dx / dl * 2; t.vel.z -= dz / dl * 2;
@@ -504,6 +563,11 @@ function damage(t, amount, attacker, opts) {
   if (amount > 0) { burst(point, 0xff4466, opts.melee ? 10 : 4, 5); sfx.flesh(volAt(t.pos) * 0.8); }
   if (attacker === player && amount > 0) showHitmark(opts.headshot);
   if (t === player && amount > 0) { hurtFlash(); sfx.hurt(); }
+  if (practice.on && attacker === player) {
+    damageNumber(point, amount, opts.headshot, opts.blocked);
+    practice.last = { dmg: amount, head: !!opts.headshot, blocked: !!opts.blocked };
+    practice.hits.push({ t: match.time, dmg: amount });
+  }
   if (t.hp <= 0) kill(t, attacker, opts);
   return 'hit';
 }
@@ -521,10 +585,18 @@ function kill(t, attacker, opts) {
     ui.death.innerHTML = `<b>やられた！</b><br><span style="color:${attacker.color}">${attacker.name}</span> の ${attacker.weapon.name}<br><small id="respawnT"></small>`;
     ui.death.style.display = 'block';
   }
+  if (practice.on) { t.respawnT = 1.5; return; }
   if (match.teams ? teamScore(attacker.team) >= match.killTarget : attacker.kills >= match.killTarget) endMatch(attacker);
 }
 
 function respawn(f) {
+  if (practice.on && (f.isDummy || f === player)) {
+    f.reset(); f.alive = true;
+    if (f.isDummy) { f.pos.copy(f.home); f.invulnT = 0; return; }
+    f.pos.set(RS.x, 0, RS.z); f.yaw = 0; f.pitch = 0; // 距離の線はここから測っている
+    pl.yaw = 0; pl.pitch = 0; ui.death.style.display = 'none'; updateSlots();
+    return;
+  }
   const p = world.pickSpawn(fighters.filter(o => o !== f && o.alive && !isAlly(o, f)).map(o => o.pos), match.teams ? f.team : -1);
   f.pos.copy(p);
   f.yaw = Math.atan2(p.x, p.z); // 中央を向く
@@ -621,7 +693,13 @@ function updateHud() {
   const sight = w.parts && w.parts.sight;
   ui.reticle.className = w.kind === 'gun' && adsDone && sight !== 'scope' ? sight : '';
   const room = online.on ? `ルーム ${esc(online.room)}（${fighters.length}人） ・ ` : '';
-  if (match.teams) {
+  if (practice.on) {
+    practice.hits = practice.hits.filter(h => match.time - h.t < 5);
+    const sum = practice.hits.reduce((s, h) => s + h.dmg, 0);
+    const l = practice.last;
+    ui.score.innerHTML = `練習場 ・ 最後のダメージ <b>${l ? l.dmg : '-'}</b>${l && l.head ? '（頭）' : l && l.blocked ? '（ガード）' : ''}` +
+      ` ・ 直近5秒の合計 <b>${sum}</b> ・ 倒した数 <b>${player.kills}</b>`;
+  } else if (match.teams) {
     ui.score.innerHTML = room + `<span style="color:${TEAMS[0].color}">青 <b>${teamScore(0)}</b></span> − <span style="color:${TEAMS[1].color}"><b>${teamScore(1)}</b> 赤</span> ・ あなたは<span style="color:${TEAMS[player.team].color}">${TEAMS[player.team].name}チーム</span> ・ 目標 ${match.killTarget}キル`;
   } else {
     const rival = Math.max(0, ...fighters.filter(o => o !== player).map(o => o.kills));
@@ -968,13 +1046,15 @@ function startMatch(opts) {
   ui.feed.innerHTML = '';
 
   closeOnline();
-  useMap(opts.online ? 'pvp' : 'standard');
-  match.teams = !!opts.teams;
+  practice.on = !!opts.practice; practice.hits = []; practice.last = null;
+  useMap(opts.online ? 'pvp' : practice.on ? 'range' : 'standard');
+  match.teams = !opts.practice && !!opts.teams;
   player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: match.teams ? TEAMS[0].color : '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
   player.team = 0;
   fighters = [player];
   const rnd = Math.random;
-  for (let i = 0; i < (opts.online ? 0 : opts.bots); i++) {
+  if (practice.on) fighters.push(...makeDummies());
+  for (let i = 0; i < (opts.online || practice.on ? 0 : opts.bots); i++) {
     // ボットは「銃＋近接」か「近接2本」か「銃2丁」のどれか
     const r = rnd();
     const lo = r < 0.6 ? [DA.randomConfig('gun'), DA.randomConfig('melee')] : r < 0.8 ? [DA.randomConfig('melee'), DA.randomConfig('melee')] : [DA.randomConfig('gun'), DA.randomConfig('gun')];
@@ -989,7 +1069,7 @@ function startMatch(opts) {
   fighters.forEach(makeFighterView);
   buildViewModels();
   fighters.forEach(respawn);
-  match.killTarget = opts.killTarget;
+  match.killTarget = practice.on ? Infinity : opts.killTarget;
   match.running = true; match.over = false; match.time = 0;
   if (opts.online) { match.running = false; connectOnline(opts); } // 参加できてから動き出す
   ui.hud.style.display = 'block';
@@ -997,7 +1077,8 @@ function startMatch(opts) {
   ui.death.style.display = 'none';
   setPaused(false);
   updateSlots();
-  if (!opts.online) flashMsg('ENGAGE', 1.2);
+  if (practice.on) flashMsg('練習場：的を撃ってみよう', 2);
+  else if (!opts.online) flashMsg('ENGAGE', 1.2);
 }
 function setPaused(p) {
   match.paused = p;
@@ -1045,6 +1126,7 @@ function update(dt) {
     if (f.isRemote) continue;
     if (online.on) f.regenT = -1e9; // 対人戦の自然回復はサーバーが行う
     if (!f.alive) { f.respawnT -= dt; if (f.respawnT <= 0) respawn(f); continue; }
+    if (f.isDummy) { updateDummy(f, dt); continue; }
     const inp = f === player ? playerInput() : DA.AI.think(f, hooks, dt);
     f.step(dt, inp, hooks);
     if (match.over) return;

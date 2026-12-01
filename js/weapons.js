@@ -71,7 +71,7 @@ const SKILL_ORDER = ['dash', 'spin', 'wave', 'leap'];
 // 盾（左手）。guard: 銃を持っているときの軽減率、add: 剣のガードへの上乗せ、bullet: 正面の弾の軽減率
 // parry: パリィ受付時間、arc: 防げる正面の広さ（小さいほど広い）、move: 移動速度、guardMove: 構えているときの移動速度
 const SHIELDS = {
-  none:    { name: 'なし', desc: '盾を持たない。身軽に動ける。' },
+  none:    { name: 'なし', desc: 'シールドを持たない。身軽に動ける。' },
   buckler: { name: 'ライトシールド', desc: '手首から円形のエネルギーシールドを張る。軽く、パリィの受付時間が長い。', guard: 0.55, add: 0.15, bullet: 0.75, parry: 0.35, arc: 0.4, move: 0.97, guardMove: 0.6 },
   tower:   { name: 'ウォールシールド', desc: '体を覆う壁型のエネルギーシールド。正面の弾をほぼ防ぐが重く、パリィは難しい。', guard: 0.9, add: 0.25, bullet: 0.95, parry: 0.15, arc: 0.15, move: 0.88, guardMove: 0.45 },
 };

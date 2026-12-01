@@ -45,6 +45,22 @@ function createWorld(scene, renderer, variant) {
     m.castShadow = m.receiveShadow = true;
     root.add(m);
   }
+  // 練習場：距離の数字を床の線の横に立てる
+  if (map.variant === 'range') {
+    for (const d of DA.RANGE_MARKS) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+      const x = c.getContext('2d');
+      x.font = 'bold 44px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.6)'; x.strokeText(d + 'm', 64, 32);
+      x.fillStyle = '#f2efe6'; x.fillText(d + 'm', 64, 32);
+      for (const sx of [-1, 1]) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
+        sp.scale.set(2.4, 1.2, 1);
+        sp.position.set(sx * 21.5, 1.2, DA.RANGE_START.z - d);
+        root.add(sp);
+      }
+    }
+  }
   const { colliders, ramps, rampHeight, clearAt, surfaceAt, pushOut, groundAt, segHit } = col;
 
   // ---------- 出現地点（チーム戦では左右に分かれる） ----------
