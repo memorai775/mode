@@ -59,7 +59,8 @@ const PARTS = {
   ],
 };
 
-const COLORS = ['#4fd1ff', '#ff5470', '#ffd166', '#6dff9c', '#b388ff', '#f2f2f2'];
+const COLORS = ['#2f80ed', '#e5484d', '#f5a524', '#2fa36b', '#8e4ec6', '#2b2f38'];
+const SENS = { min: 0.2, max: 3, step: 0.05 };
 
 function defaultParts(type) {
   const kind = WEAPONS[type].kind;
@@ -70,7 +71,7 @@ function defaultParts(type) {
 }
 
 function makeConfig(type, color) {
-  return { type, parts: defaultParts(type), color: color || COLORS[0] };
+  return { type, parts: defaultParts(type), color: color || COLORS[0], sens: 1 };
 }
 
 function defaultLoadout() {
@@ -80,7 +81,7 @@ function defaultLoadout() {
 // 設定から最終的な性能を計算する
 function buildStats(cfg) {
   const base = WEAPONS[cfg.type];
-  const s = Object.assign({}, base, { type: cfg.type, color: cfg.color, parts: Object.assign({}, cfg.parts) });
+  const s = Object.assign({}, base, { type: cfg.type, color: cfg.color, parts: Object.assign({}, cfg.parts), sens: cfg.sens || 1 });
   for (const group of PARTS[base.kind]) {
     const opt = group.options.find(o => o.id === cfg.parts[group.key]) || group.options[1];
     for (const k in opt.set || {}) s[k] = Math.max(s[k], opt.set[k]);
@@ -120,7 +121,7 @@ function randomConfig(kind, rnd) {
   return cfg;
 }
 
-const api = { WEAPONS, PARTS, COLORS, defaultParts, makeConfig, defaultLoadout, buildStats, statBars, randomConfig };
+const api = { WEAPONS, PARTS, COLORS, SENS, defaultParts, makeConfig, defaultLoadout, buildStats, statBars, randomConfig };
 root.DA = Object.assign(root.DA || {}, api);
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

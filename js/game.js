@@ -16,14 +16,23 @@ document.body.prepend(renderer.domElement);
 const canvas = renderer.domElement;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070b14);
-scene.fog = new THREE.Fog(0x070b14, 25, 85);
+// 昼の空（上は青、地平線は白っぽいグラデーション）
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color(0x4a9be8) }, bottom: { value: new THREE.Color(0xe8f3fb) } },
+  vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 p; void main(){ float h = clamp(p.y * 1.6 + 0.05, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.7)), 1.0); }',
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 24, 12), skyMat);
+scene.add(sky);
+scene.background = new THREE.Color(0xe8f3fb);
+scene.fog = new THREE.Fog(0xe8f3fb, 45, 130);
 const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.03, 200);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xa8c6ff, 0x302040, 1.0));
-const sun = new THREE.DirectionalLight(0xfff4e0, 1.1);
-sun.position.set(20, 40, 10);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x9c8462, 0.65));
+const sun = new THREE.DirectionalLight(0xfff1d6, 0.95);
+sun.position.set(25, 40, 15);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 120 });
@@ -107,7 +116,7 @@ function slashFx(f) {
   const arc = THREE.MathUtils.degToRad(w.arc);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(w.reach * 0.35, w.reach, 24, 1, Math.PI / 2 - arc / 2, arc),
-    new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
   );
   ring.rotation.x = -Math.PI / 2;
   const tilt = new THREE.Group();
@@ -130,7 +139,7 @@ function slashFx(f) {
 const projectiles = [];
 const tracerGeo = new THREE.BoxGeometry(0.03, 0.03, 1);
 function spawnProjectile(owner, origin, dir, w, visualFrom) {
-  const mesh = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: 0.9 }));
+  const mesh = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.85 }));
   const len = Math.min(3, w.speed / 60);
   mesh.scale.z = len;
   scene.add(mesh);
@@ -485,7 +494,8 @@ function renderBoard(title) {
 const keys = {};
 const pl = { yaw: 0, pitch: 0, fire: false, firePressed: false, alt: false, switchTo: -1, reload: false, sens: 0.0022 };
 function look(dx, dy) {
-  const s = pl.sens / (player && player.aiming ? player.weapon.zoom * 0.8 : 1);
+  const w = player && player.weapon;
+  const s = pl.sens * (w ? w.sens : 1) / (player && player.aiming ? w.zoom * 0.8 : 1); // 武器ごとの感度
   pl.yaw -= dx * s;
   pl.pitch = Math.max(-1.5, Math.min(1.5, pl.pitch - dy * s));
   swayX = Math.max(-0.04, Math.min(0.04, swayX - dx * 0.0002));
@@ -584,6 +594,7 @@ function startMatch(opts) {
 function setPaused(p) {
   match.paused = p;
   ui.pause.style.display = p ? 'flex' : 'none';
+  if (p) renderPauseSens();
   if (p) { Object.keys(keys).forEach(k => keys[k] = false); pl.fire = pl.alt = false; }
   else { lockPointer(); clock.getDelta(); }
 }
@@ -600,6 +611,20 @@ function quitMatch() {
   ui.hud.style.display = 'none';
   if (document.pointerLockElement) document.exitPointerLock();
 }
+
+// 一時停止中に武器ごとの感度を調整
+function renderPauseSens() {
+  const box = document.getElementById('pauseSens');
+  box.innerHTML = player.weapons.map((w, i) =>
+    `<label class="sensRow"><span>${w.name}</span><input type="range" min="${DA.SENS.min}" max="${DA.SENS.max}" step="${DA.SENS.step}" value="${w.sens}" data-i="${i}"><b>${w.sens.toFixed(2)}</b></label>`).join('');
+}
+document.getElementById('pauseSens').addEventListener('input', e => {
+  const i = +e.target.dataset.i, v = +e.target.value;
+  if (!player || isNaN(i)) return;
+  player.weapons[i].sens = v;
+  e.target.nextElementSibling.textContent = v.toFixed(2);
+  if (DA.loadoutScreen) DA.loadoutScreen.setSens(i, v);
+});
 
 // ---------- メインループ ----------
 const clock = new THREE.Clock();

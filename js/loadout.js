@@ -9,7 +9,7 @@ function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && Array.isArray(s.loadout) && s.loadout.length === 2 && s.loadout.every(c => DA.WEAPONS[c.type])) {
-      s.loadout.forEach(c => { c.parts = Object.assign(DA.defaultParts(c.type), c.parts); });
+      s.loadout.forEach(c => { c.parts = Object.assign(DA.defaultParts(c.type), c.parts); if (!(c.sens > 0)) c.sens = 1; });
       return s;
     }
   } catch (_) {}
@@ -25,9 +25,9 @@ const pr = new THREE.WebGLRenderer({ canvas: pc, antialias: true, alpha: true })
 pr.setPixelRatio(Math.min(devicePixelRatio, 2));
 const ps = new THREE.Scene();
 const pcam = new THREE.PerspectiveCamera(35, 1, 0.01, 50);
-ps.add(new THREE.HemisphereLight(0xcfe0ff, 0x302040, 1.1));
+ps.add(new THREE.HemisphereLight(0xffffff, 0xb49a78, 1.0));
 const pl = new THREE.DirectionalLight(0xffffff, 1.2); pl.position.set(2, 3, 2); ps.add(pl);
-const rim = new THREE.DirectionalLight(0x4fd1ff, 0.8); rim.position.set(-3, 1, -2); ps.add(rim);
+const rim = new THREE.DirectionalLight(0xfff0d0, 0.6); rim.position.set(-3, 1, -2); ps.add(rim);
 const holder = new THREE.Group();
 ps.add(holder);
 let previewMesh = null, dragging = false, lastX = 0, spin = 0.6, rotY = -0.6;
@@ -85,7 +85,8 @@ function render() {
     `<div class="prow"><span>${g.label}</span><div class="seg">${g.options.map(o =>
       `<button class="${cfg.parts[g.key] === o.id ? 'on' : ''}" data-part="${g.key}" data-opt="${o.id}">${o.name}</button>`).join('')}</div></div>`).join('') +
     `<div class="prow"><span>カラー</span><div class="swatches">${DA.COLORS.map(c =>
-      `<button class="sw ${cfg.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div></div>`;
+      `<button class="sw ${cfg.color === c ? 'on' : ''}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div></div>` +
+    `<div class="prow"><span>感度</span><div class="sensCtl"><input type="range" id="sens" min="${DA.SENS.min}" max="${DA.SENS.max}" step="${DA.SENS.step}" value="${cfg.sens}"><b id="sensVal">${cfg.sens.toFixed(2)}</b><button class="mini" id="sensReset">1.00</button></div></div>`;
 
   $('wstats').innerHTML = DA.statBars(s).map(([k, v]) =>
     `<div class="srow"><span>${k}</span><div class="bar"><i style="width:${(v * 100).toFixed(0)}%;background:${cfg.color}"></i></div></div>`).join('') +
@@ -104,13 +105,21 @@ $('loadout').addEventListener('click', e => {
   const cfg = state.loadout[slot];
   if (b.dataset.slot) slot = +b.dataset.slot;
   else if (b.dataset.type) {
-    if (b.dataset.type !== cfg.type) state.loadout[slot] = DA.makeConfig(b.dataset.type, cfg.color);
+    if (b.dataset.type !== cfg.type) state.loadout[slot] = Object.assign(DA.makeConfig(b.dataset.type, cfg.color), { sens: cfg.sens });
   } else if (b.dataset.part) cfg.parts[b.dataset.part] = b.dataset.opt;
   else if (b.dataset.color) cfg.color = b.dataset.color;
-  else if (b.id === 'randomize') state.loadout[slot] = DA.randomConfig();
+  else if (b.id === 'sensReset') cfg.sens = 1;
+  else if (b.id === 'randomize') { state.loadout[slot] = Object.assign(DA.randomConfig(), { sens: cfg.sens }); }
   else if (b.id === 'go') return go();
   else return;
   save(); render();
+});
+// 感度スライダーは画面を作り直さずに反映する（ドラッグが途切れないように）
+$('parts').addEventListener('input', e => {
+  if (e.target.id !== 'sens') return;
+  state.loadout[slot].sens = +e.target.value;
+  $('sensVal').textContent = (+e.target.value).toFixed(2);
+  save();
 });
 $('pname').addEventListener('input', e => { state.name = e.target.value.slice(0, 10); save(); });
 $('bots').addEventListener('change', e => { state.bots = +e.target.value; save(); });
@@ -136,5 +145,6 @@ $('again').addEventListener('click', rematch);
 $('toLoadout2').addEventListener('click', show);
 
 render();
-DA.loadoutScreen = { show, state };
+function setSens(i, v) { if (state.loadout[i]) { state.loadout[i].sens = v; save(); } }
+DA.loadoutScreen = { show, state, setSens };
 })(window.DA);

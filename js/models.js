@@ -2,8 +2,8 @@
 (function (DA) {
 'use strict';
 
-const metal = (c, m = 0.35, r = 0.45) => new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r });
-const glowMat = c => new THREE.MeshBasicMaterial({ color: c });
+const metal = (c, m = 0.3, r = 0.5) => new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r });
+const glowMat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, metalness: 0.1, emissive: new THREE.Color(c).multiplyScalar(0.25) });
 
 function box(w, h, d, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -26,7 +26,7 @@ function buildWeaponMesh(s) {
 
 function buildGun(s) {
   const g = new THREE.Group();
-  const dark = metal(0x3a4256), mid = metal(0x56617a), accent = glowMat(s.color);
+  const dark = metal(0x3b3f47), mid = metal(0x6b707a), accent = glowMat(s.color);
   const L = { pistol: 0.26, rifle: 0.5, shotgun: 0.55, sniper: 0.62 }[s.type];
   const barrelBase = { pistol: 0.1, rifle: 0.28, shotgun: 0.32, sniper: 0.5 }[s.type];
   const bMul = { short: 0.55, std: 1, long: 1.5 }[s.parts.barrel] || 1;
@@ -104,7 +104,7 @@ function buildSword(s) {
   const thick = s.type === 'greatsword' ? 0.03 : 0.016;
   const geo = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
   geo.translate(0, 0, -thick / 2);
-  const blade = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xdfe8f5, metalness: 0.45, roughness: 0.25, emissive: 0x1a2230 }));
+  const blade = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xe8ecf2, metalness: 0.5, roughness: 0.25, emissive: 0x2a2e36 }));
   blade.rotation.y = Math.PI / 2; // +X → -Z
   blade.castShadow = true;
   const bladeRoot = new THREE.Group();
@@ -128,7 +128,7 @@ function buildSword(s) {
     g.add(box(0.037, 0.02, 0.037, glowMat(s.color), 0, gw / 2, -hl / 2 - 0.01));
     g.add(box(0.037, 0.02, 0.037, glowMat(s.color), 0, -gw / 2, -hl / 2 - 0.01));
   }
-  g.add(cyl(0.022, hl, metal(0x1d1f26, 0.2, 0.8), 0, 0, 0)); // 柄
+  g.add(cyl(0.022, hl, metal(0x2b2420, 0.1, 0.9), 0, 0, 0)); // 柄
   const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), glowMat(s.color));
   pommel.position.z = hl / 2 + 0.015;
   g.add(pommel);
@@ -144,9 +144,9 @@ function buildSword(s) {
 // ファイター（人型）。前方は -Z
 function buildFighterMesh(color) {
   const g = new THREE.Group();
-  const suit = new THREE.MeshStandardMaterial({ color: 0x2c3446, metalness: 0.4, roughness: 0.55 });
+  const suit = new THREE.MeshStandardMaterial({ color: 0x4a505c, metalness: 0.2, roughness: 0.7 });
   const plate = new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.4, emissive: new THREE.Color(color).multiplyScalar(0.15) });
-  const visor = glowMat(color);
+  const visor = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.15, metalness: 0.6 });
 
   const torso = box(0.52, 0.66, 0.3, suit, 0, 1.17, 0);
   torso.add(box(0.54, 0.22, 0.32, plate, 0, 0.18, 0));
