@@ -26,7 +26,7 @@ const COLORS = ['#5a8fc8', '#b8504a', '#c69a3e', '#6f9a5e', '#8a78ae', '#c47a3c'
 const TEAM_COLORS = ['#4f86c6', '#c0504a'];
 
 // マップ：アリーナ（オンラインは遮蔽物の多い版）か市街地。ルームを作った人が選ぶ
-const COLS = { arena: M.createCollision(M.buildMap('pvp')), town: M.createCollision(M.buildMap('town')) };
+const COLS = { arena: M.createCollision(M.buildMap('pvp')), town: M.createCollision(M.buildMap('town')), office: M.createCollision(M.buildMap('office')) };
 // 開発中のテスト用：1 にすると瞬間移動の検査を止める（本番では使わない）
 const DEV_TELEPORT = process.env.DEV_TELEPORT === '1';
 const now = () => Date.now();
@@ -68,7 +68,7 @@ const rooms = new Map();
 let nextId = 1;
 function getRoom(name, opts) {
   if (!rooms.has(name)) {
-    const map = opts.map === 'town' ? 'town' : 'arena';
+    const map = COLS[opts.map] ? opts.map : 'arena';
     rooms.set(name, { name, map, col: COLS[map], players: new Map(), killTarget: Math.max(1, Math.min(50, opts.killTarget | 0 || 15)), teams: !!opts.teams,
       ended: false, restartTimer: null, projectiles: [], strikes: [] });
   }

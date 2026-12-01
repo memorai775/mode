@@ -17,6 +17,7 @@ const RANGE_MARKS = [5, 10, 15, 20, 30, 50];
 function buildMap(variant) {
   if (variant === 'range') return buildRange();
   if (variant === 'town') return buildTown();
+  if (variant === 'office') return buildOffice();
   const boxes = [];  // {x,z,w,d,h,color}
   const ramps = [];  // {x,z,axis,len,wid,h0,h1,color}  axis 方向に長さ len。座標が小さい側の高さ h0、大きい側 h1
   const addBox = (x, z, w, d, h, color) => boxes.push({ x, z, w, d, h, color });
@@ -227,6 +228,137 @@ function buildTown() {
   return { ARENA, boxes, ramps, variant: 'town' };
 }
 
+// ---------- オフィスビル（屋内戦）：中央に3階建て＋屋上のビル ----------
+// 1階ロビー・2階オフィス・3階は通路と小部屋。西と東の階段を、階ごとに反対の端へ回りながら上る
+function buildOffice() {
+  const boxes = [], ramps = [];
+  const T = 0.3, BW = 20, BD = 15;          // 壁の厚さ、ビルの半幅（x）と半奥行き（z）
+  const L = [0, 3.5, 7.0], ROOF = 10.5, WH = 3.2; // 各階の床の高さ、屋上、1階分の壁の高さ
+  const C = { wall: 0x8f8f89, ext: 0xa9a49a, slab: 0x6f6c66, in1: 0xb8b2a6, part: 0x5f6b78, in3: 0x9b8f80, pillar: 0x8a877d,
+              desk: 0x7a6a52, stair: 0x6b6a63, rail: 0x4d504f, roof: 0x5a5d5b, plant: 0x6a6658, leaf: 0x5f7a4a, trunk: 0x5a4030,
+              car1: 0x8a3a34, car2: 0x34506e, glass: 0x2b3138, half: 0x8a877d };
+  const add = (arr, x, z, w, d, h, color, y0) => arr.push({ x, z, w, d, h, color, y0: y0 || 0 });
+  const A = boxes;   // 1回だけ置くもの（中央・非対称）
+  const q = [];      // 左上（x<0, z<0）の区画。最後に前後左右へ写す
+
+  // 外壁（マップの端）
+  add(A, 0, -ARENA, ARENA * 2 + 2, 2, 8, C.wall);
+  add(A, 0, ARENA, ARENA * 2 + 2, 2, 8, C.wall);
+  add(A, -ARENA, 0, 2, ARENA * 2, 8, C.wall);
+  add(A, ARENA, 0, 2, ARENA * 2, 8, C.wall);
+
+  // 壁を開口部（ドア・窓）を避けて並べる
+  function side(arr, axis, fixed, from, to, y0, H, color, ops) {
+    const cuts = ops.map(o => ({ a: (from + to) / 2 + o.at - o.w / 2, b: (from + to) / 2 + o.at + o.w / 2, t: o.t })).sort((p, r) => p.a - r.a);
+    let cur = from;
+    const seg = (a, b, yy, hh) => {
+      if (b - a <= 0.05 || hh <= 0.01) return;
+      if (axis === 'x') add(arr, (a + b) / 2, fixed, b - a, T, hh, color, yy); else add(arr, fixed, (a + b) / 2, T, b - a, hh, color, yy);
+    };
+    for (const c of cuts) {
+      seg(cur, c.a, y0, H);
+      if (c.t === 'door') seg(c.a, c.b, y0 + 2.4, H - 2.4);
+      else { seg(c.a, c.b, y0, 1.0); seg(c.a, c.b, y0 + 2.1, H - 2.1); }
+      cur = c.b;
+    }
+    seg(cur, to, y0, H);
+  }
+  const D = (at, w) => ({ t: 'door', at, w: w || 2.2 }), Wn = at => ({ t: 'win', at, w: 1.6 });
+
+  // ---- 外壁（各階）----
+  const outer = [
+    { n: [D(0, 3), D(-12), D(12), Wn(-17), Wn(-6), Wn(6), Wn(17)], e: [D(0, 2.6), Wn(-4), Wn(4)] },       // 1階：4方向に入口
+    { n: [Wn(-15), Wn(-9), Wn(-3), Wn(3), Wn(9), Wn(15)], e: [Wn(-4), Wn(4)] },                            // 2階
+    { n: [Wn(-16), Wn(-10), Wn(-3), Wn(3), Wn(10), Wn(16)], e: [Wn(-4), Wn(4)] },                          // 3階
+  ];
+  outer.forEach((o, k) => {
+    side(A, 'x', -BD + T / 2, -BW, BW, L[k], WH, C.ext, o.n);
+    side(A, 'x', BD - T / 2, -BW, BW, L[k], WH, C.ext, o.n);
+    side(A, 'z', -BW + T / 2, -BD + T, BD - T, L[k], WH, C.ext, o.e);
+    side(A, 'z', BW - T / 2, -BD + T, BD - T, L[k], WH, C.ext, o.e);
+  });
+
+  // ---- 階段：西（x=-18.8）と東（x=+18.8）。10段、1段 0.35m ----
+  const SX = BW - T - 0.9, SW = 1.8, SD = 0.66, RUN = 10 * SD;
+  const runs = [ // [階, 西の下端の z, 向き]
+    [0, -13.2, 1], [1, 13.2, -1], [2, -13.2, 1],
+  ];
+  const holes = { 1: [], 2: [], 3: [] }; // 上の階の床にあける穴 { x0, x1, z0, z1 }
+  for (const [k, z0, dir] of runs) {
+    for (const sx of [-1, 1]) {
+      const x = sx * SX, zs = sx < 0 ? z0 : -z0, d = sx < 0 ? dir : -dir;
+      for (let i = 1; i <= 10; i++) add(A, x, zs + (i - 0.5) * SD * d, SW, SD, 0.35 * i, C.stair, L[k]);
+      const za = Math.min(zs, zs + RUN * d), zb = Math.max(zs, zs + RUN * d);
+      holes[k + 1].push({ x0: x - SW / 2, x1: x + SW / 2, z0: za, z1: zb, low: zs, sx });
+    }
+  }
+  // 床（穴あき）。穴は外壁ぞいの細い帯の中だけにあるので、帯を穴の前後で切る
+  function slab(y0, hs, color) {
+    const xi = BW - T - SW;  // 中央部分の半幅
+    add(A, 0, 0, xi * 2, BD * 2, 0.3, color, y0);
+    for (const sx of [-1, 1]) {
+      add(A, sx * (BW - T / 2), 0, T, BD * 2, 0.3, color, y0);       // 外壁の上
+      const h = hs.find(o => o.sx === sx);
+      const x0 = sx < 0 ? -BW + T : xi, x1 = sx < 0 ? -xi : BW - T;
+      const parts = h ? [[-BD, h.z0], [h.z1, BD]] : [[-BD, BD]];
+      for (const [a, b] of parts) if (b - a > 0.05) add(A, (x0 + x1) / 2, (a + b) / 2, x1 - x0, b - a, 0.3, color, y0);
+      if (h) { // 穴のまわりの手すり（内側と、階段の下端側）
+        const top = y0 + 0.3;
+        add(A, sx * (xi - 0.05), (h.z0 + h.z1) / 2, 0.1, h.z1 - h.z0, 1.0, C.rail, top);
+        add(A, (x0 + x1) / 2, h.low, x1 - x0, 0.1, 1.0, C.rail, top);
+      }
+    }
+  }
+  slab(L[1] - 0.3, holes[1], C.slab);
+  slab(L[2] - 0.3, holes[2], C.slab);
+  slab(ROOF - 0.3, holes[3], C.roof);
+
+  // ---- 1階：ロビー（柱・受付・四隅の小部屋）----
+  for (const [x, z] of [[-6, -5], [-13, -5]]) add(q, x, z, 0.8, 0.8, WH, C.pillar);
+  side(q, 'x', -9, -17.4, -9, 0, WH, C.in1, [D(0)]);          // 小部屋の壁（北西）
+  side(q, 'z', -9, -BD + T, -9, 0, WH, C.in1, [D(0.5)]);
+  add(A, 0, -3, 6, 1, 1.1, C.desk); add(A, 0, 3, 6, 1, 1.1, C.desk); // 受付カウンター
+  add(q, -14, -12.5, 2, 1, 1.0, C.desk);                          // 小部屋の机
+
+  // ---- 2階：オフィス（腰の高さの仕切り・会議室）----
+  const y2 = L[1];
+  add(q, -9, -4, 12, 0.15, 1.3, C.part, y2);
+  add(q, -7, -5.5, 0.15, 3, 1.3, C.part, y2); add(q, -12, -5.5, 0.15, 3, 1.3, C.part, y2);
+  add(q, -4.5, -6.5, 1.6, 0.8, 0.8, C.desk, y2); add(q, -9.5, -6.5, 1.6, 0.8, 0.8, C.desk, y2);
+  side(q, 'x', -10, -16.5, 0, y2, WH, C.part, [D(-1.5)]);         // 会議室の壁（中央で東西がつながる）
+  add(q, -8, -12.5, 5, 1.4, 0.8, C.desk, y2);                     // 会議室のテーブル
+
+  // ---- 3階：通路と小部屋（近接戦向け）----
+  const y3 = L[2];
+  side(q, 'x', -5, -15, 0, y3, WH, C.in3, [D(3.5), D(-3.5)]);   // 中央ホールと北の部屋を分ける壁（ドア2つ）
+  side(q, 'z', -7, -BD + T, -5, y3, WH, C.in3, [D(0)]);           // 北の部屋を2つに分ける壁
+  add(q, -11, -1.8, 2, 1, 1.2, C.desk, y3);                       // ホールの箱
+  add(q, -13, -10, 1.4, 1.4, 1.2, C.desk, y3);
+  add(A, -3, 0, 1.6, 1.6, 1.2, C.desk, y3); add(A, 3, 0, 1.6, 1.6, 1.2, C.desk, y3);
+
+  // ---- 屋上：手すり・空調機・給水タンク ----
+  for (const sx of [-1, 1]) add(A, sx * (BW - 0.15), 0, 0.3, BD * 2, 1.1, C.rail, ROOF);
+  for (const sz of [-1, 1]) add(A, 0, sz * (BD - 0.15), BW * 2 - 0.6, 0.3, 1.1, C.rail, ROOF);
+  add(q, -8, -7, 2.5, 2, 1.6, 0x6c7480, ROOF);
+  add(A, 0, 0, 3, 3, 2.5, 0x6c7480, ROOF);
+
+  // ---- ビルの外：入口の植え込み・低い壁・車・木 ----
+  add(q, -3, -17.5, 1.6, 1, 0.9, C.plant); add(q, -14, -17.5, 1.6, 1, 0.9, C.plant);
+  add(q, -26, -6, 0.7, 4, 1.2, C.half); add(q, -26, -20, 4, 0.7, 1.2, C.half); add(q, -10, -24, 4, 0.7, 1.2, C.half);
+  add(q, -34, -30, 3, 3, 1.6, C.desk); add(q, -42, -12, 0.7, 4, 1.2, C.half);
+  const car = (x, z, axis, color) => {
+    add(q, x, z, axis === 'x' ? 4.2 : 1.8, axis === 'x' ? 1.8 : 4.2, 1.0, color);
+    add(q, x, z, axis === 'x' ? 2.2 : 1.6, axis === 'x' ? 1.6 : 2.2, 0.55, C.glass, 1.0);
+  };
+  car(-30, -12, 'z', C.car1); car(-18, -30, 'x', C.car2);
+  const tree = (x, z) => { add(q, x, z, 0.5, 0.5, 3.0, C.trunk); add(q, x, z, 2.8, 2.8, 2.0, C.leaf, 2.4); };
+  tree(-40, -22); tree(-22, -42); tree(-48, -40);
+
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    for (const b of q) boxes.push(Object.assign({}, b, { x: sx < 0 ? b.x : -b.x, z: sz < 0 ? b.z : -b.z }));
+  return { ARENA, boxes, ramps, variant: 'office', floors: L.concat([ROOF]) };
+}
+
 // ---------- 当たり判定 ----------
 function createCollision(map) {
   const colliders = map.boxes.map(b => ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2, bottom: b.y0 || 0, top: (b.y0 || 0) + b.h }));
@@ -266,6 +398,25 @@ function createCollision(map) {
     for (const c of near(x, z, x, z)) if (c.bottom < 0.3 && x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) g = Math.max(g, c.top);
     for (const c of ramps) if (x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) g = Math.max(g, rampHeight(c, x, z));
     return g;
+  }
+
+  // その場所で立てる床の高さの一覧（低い順）。地面・箱の上・坂の上・2階の床・屋上など、頭上に 1.7m の空きがあるものだけ
+  function standHeights(x, z) {
+    const cs = near(x, z, x, z).filter(c => x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ);
+    const rs = ramps.filter(r => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ);
+    const cand = [0];
+    for (const c of cs) cand.push(c.top);
+    for (const r of rs) cand.push(rampHeight(r, x, z));
+    cand.sort((p, q) => p - q);
+    const out = [];
+    for (const h of cand) {
+      if (out.length && h - out[out.length - 1] < 0.1) continue;
+      let free = true;
+      for (const c of cs) if (c.bottom < h + 1.7 && c.top > h + 0.08) { free = false; break; }
+      if (free) for (const r of rs) if (rampHeight(r, x, z) > h + 0.08) { free = false; break; }
+      if (free) out.push(h);
+    }
+    return out;
   }
 
   function pushCircle(pos, r, c) {
@@ -346,7 +497,7 @@ function createCollision(map) {
     return best;
   }
 
-  return { ARENA: map.ARENA, colliders, ramps, rampHeight, clearAt, surfaceAt, pushOut, groundAt, ceilingAt, segHit };
+  return { ARENA: map.ARENA, colliders, ramps, rampHeight, clearAt, surfaceAt, standHeights, pushOut, groundAt, ceilingAt, segHit };
 }
 
 // 線分 a→b と、立っているファイター（円柱）の当たり。当たれば割合 t（0〜1）、外れれば null

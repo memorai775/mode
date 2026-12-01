@@ -905,7 +905,7 @@ function onNetMessage(m) {
       online.room = m.room;
       match.killTarget = m.killTarget;
       match.teams = !!m.teams;
-      useMap(m.map === 'town' ? 'town' : 'pvp'); // マップはルームを作った人の設定
+      useMap(m.map === 'town' || m.map === 'office' ? m.map : 'pvp'); // マップはルームを作った人の設定
       if (match.teams) { removeFighterView(player); makeFighterView(player); } // 自分の色をチーム色に
       respawn(player); // チーム戦なら自陣側から出る
       (m.players || []).forEach(addRemote);
@@ -1048,7 +1048,7 @@ function startMatch(opts) {
 
   closeOnline();
   practice.on = !!opts.practice; practice.hits = []; practice.last = null;
-  useMap(practice.on ? 'range' : opts.map === 'town' ? 'town' : opts.online ? 'pvp' : 'standard'); // アリーナはオンラインだと遮蔽物の多い版
+  useMap(practice.on ? 'range' : opts.map === 'town' || opts.map === 'office' ? opts.map : opts.online ? 'pvp' : 'standard'); // アリーナはオンラインだと遮蔽物の多い版
   match.teams = !opts.practice && !!opts.teams;
   player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: match.teams ? TEAMS[0].color : '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
   player.team = 0;

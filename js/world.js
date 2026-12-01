@@ -63,6 +63,14 @@ function createWorld(scene, renderer, variant) {
     m.castShadow = m.receiveShadow = true;
     root.add(m);
   }
+  // オフィスビル：各階の天井に照明（影なし）。中が暗くなりすぎないように
+  if (map.variant === 'office') {
+    for (const y of [2.9, 6.4, 9.9]) for (const x of [-10, 10]) {
+      const lt = new THREE.PointLight(0xfff1dc, 0.7, 26, 1.5);
+      lt.position.set(x, y, 0);
+      root.add(lt);
+    }
+  }
   // 練習場：距離の数字を床の線の横に立てる
   if (map.variant === 'range') {
     for (const d of DA.RANGE_MARKS) {
@@ -95,82 +103,109 @@ function createWorld(scene, renderer, variant) {
     return best.clone();
   }
 
-  // ---------- ボット用の経路探索（1m グリッド + A*） ----------
+  // ---------- ボット用の経路探索（1m グリッド + A*。1マスに複数の床を持てる） ----------
+  // 地面・2階・3階・屋上のように床が重なる場所でも、床ごとに「歩ける点（ノード）」を作る
   const N = ARENA * 2;
-  const navH = new Float32Array(N * N), navOk = new Uint8Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = -ARENA + i + 0.5, z = -ARENA + j + 0.5;
-    const hs = [surfaceAt(x, z)];
-    for (const [ox, oz] of [[-0.5, 0], [0.5, 0], [0, -0.5], [0, 0.5], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) hs.push(surfaceAt(x + ox, z + oz)); // 体の幅ぶん周りも見る
-    const k = j * N + i;
-    navH[k] = hs[0];
-    navOk[k] = (Math.max(...hs) - Math.min(...hs) <= 0.8 && hs[0] < 7) ? 1 : 0; // 段差のふちや壁の上は通らない
-  }
-  const cellOf = v => {
-    const i = Math.max(0, Math.min(N - 1, Math.floor(v.x + ARENA))), j = Math.max(0, Math.min(N - 1, Math.floor(v.z + ARENA)));
-    return j * N + i;
-  };
-  // 一番近い歩けるマス（高さも近いもの）
-  function nearestOk(k, y) {
-    if (navOk[k] && Math.abs(navH[k] - y) < 1) return k;
-    const i0 = k % N, j0 = (k / N) | 0;
-    for (let r = 1; r < 5; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
-      const i = i0 + di, j = j0 + dj;
-      if (i < 0 || j < 0 || i >= N || j >= N) continue;
-      const kk = j * N + i;
-      if (navOk[kk] && Math.abs(navH[kk] - y) < 1.2) return kk;
+  const OFFS = [[-0.45, 0], [0.45, 0], [0, -0.45], [0, 0.45], [-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]; // 体の幅ぶん周りも見る
+  const nodeH = [], nodeCell = [];
+  const cellStart = new Int32Array(N * N + 1);
+  for (let k = 0; k < N * N; k++) {
+    cellStart[k] = nodeH.length;
+    const i = k % N, j = (k / N) | 0, x = -ARENA + i + 0.5, z = -ARENA + j + 0.5;
+    if (Math.abs(x) > ARENA - 1.5 || Math.abs(z) > ARENA - 1.5) continue; // 外壁の上や外は使わない
+    for (const h of col.standHeights(x, z)) {
+      if (h > 12) continue;
+      // 周りも同じくらいの高さに立てるか（壁のふち・手すりの上・段差のふちは通らない）
+      let ok = true;
+      for (const [ox, oz] of OFFS) {
+        const hs = col.standHeights(x + ox, z + oz);
+        if (!hs.some(v => Math.abs(v - h) <= 0.8)) { ok = false; break; }
+      }
+      if (ok) { nodeH.push(h); nodeCell.push(k); }
     }
-    return navOk[k] ? k : -1;
   }
-  const gScore = new Float32Array(N * N), came = new Int32Array(N * N), stamp = new Uint32Array(N * N), closed = new Uint32Array(N * N);
+  cellStart[N * N] = nodeH.length;
+  const NN = nodeH.length;
+  const nodePos = n => new THREE.Vector3(-ARENA + (nodeCell[n] % N) + 0.5, nodeH[n], -ARENA + ((nodeCell[n] / N) | 0) + 0.5);
+  // マス k の中で、高さ h から行ける床（h+0.8 以下で一番高いもの）
+  function stepTo(k, h) {
+    let best = -1;
+    for (let n = cellStart[k]; n < cellStart[k + 1]; n++) if (nodeH[n] <= h + 0.8 && (best < 0 || nodeH[n] > nodeH[best])) best = n;
+    return best;
+  }
+  // 位置に一番近いノード（高さも近いもの）
+  function nodeNear(v) {
+    const i0 = Math.max(0, Math.min(N - 1, Math.floor(v.x + ARENA))), j0 = Math.max(0, Math.min(N - 1, Math.floor(v.z + ARENA)));
+    for (let r = 0; r < 5; r++) {
+      let best = -1, bd = Infinity;
+      for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+        if (r && Math.abs(di) !== r && Math.abs(dj) !== r) continue;
+        const i = i0 + di, j = j0 + dj;
+        if (i < 0 || j < 0 || i >= N || j >= N) continue;
+        const k = j * N + i;
+        for (let n = cellStart[k]; n < cellStart[k + 1]; n++) {
+          const dh = Math.abs(nodeH[n] - v.y);
+          if (dh > 1.5) continue;
+          const d = dh * 2 + Math.hypot(di, dj);
+          if (d < bd) { bd = d; best = n; }
+        }
+      }
+      if (best >= 0) return best;
+    }
+    return -1;
+  }
+  const gScore = new Float32Array(NN), came = new Int32Array(NN), stamp = new Uint32Array(NN), closed = new Uint32Array(NN);
   let run = 0;
   const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
   function findPath(from, to) {
-    const s = nearestOk(cellOf(from), from.y), goal = nearestOk(cellOf(to), to.y);
+    const s = nodeNear(from), goal = nodeNear(to);
     if (s < 0 || goal < 0) return null;
     run++;
-    const gi = goal % N, gj = (goal / N) | 0;
-    const hfun = k => { const di = Math.abs(k % N - gi), dj = Math.abs(((k / N) | 0) - gj); return Math.max(di, dj) + 0.414 * Math.min(di, dj) + Math.abs(navH[k] - navH[goal]); };
+    const gk = nodeCell[goal], gi = gk % N, gj = (gk / N) | 0;
+    const hfun = n => { const k = nodeCell[n], di = Math.abs(k % N - gi), dj = Math.abs(((k / N) | 0) - gj); return Math.max(di, dj) + 0.414 * Math.min(di, dj) + Math.abs(nodeH[n] - nodeH[goal]) * 1.5; };
     // 二分ヒープ
     const heap = [], push = (k, f) => { heap.push([f, k]); let n = heap.length - 1; while (n > 0) { const p = (n - 1) >> 1; if (heap[p][0] <= heap[n][0]) break; [heap[p], heap[n]] = [heap[n], heap[p]]; n = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let n = 0; for (;;) { const l = 2 * n + 1, r = l + 1; let m = n; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === n) break; [heap[m], heap[n]] = [heap[n], heap[m]]; n = m; } } return top; };
     stamp[s] = run; gScore[s] = 0; came[s] = -1; push(s, hfun(s));
     let best = s, bestH = hfun(s), steps = 0;
-    while (heap.length && steps++ < 20000) {
-      const k = pop()[1];
-      if (closed[k] === run) continue;
-      closed[k] = run;
-      if (k === goal) { best = k; break; }
-      const hk = hfun(k);
-      if (hk < bestH) { bestH = hk; best = k; }
-      const i = k % N, j = (k / N) | 0;
+    while (heap.length && steps++ < 30000) {
+      const a = pop()[1];
+      if (closed[a] === run) continue;
+      closed[a] = run;
+      if (a === goal) { best = a; break; }
+      const ha = hfun(a);
+      if (ha < bestH) { bestH = ha; best = a; }
+      const k = nodeCell[a], i = k % N, j = (k / N) | 0, h = nodeH[a];
       for (const [di, dj, cost] of DIRS) {
         const ni = i + di, nj = j + dj;
         if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
-        const nk = nj * N + ni;
-        if (!navOk[nk] || closed[nk] === run) continue;
-        const dh = navH[nk] - navH[k];
-        if (dh > 0.8 || dh < -4.5) continue;                       // 1マス(1m)で上れるのは階段2段分まで、飛び降りは4.5mまで
-        if (di && dj && (!navOk[j * N + ni] || !navOk[nj * N + i])) continue; // 角はすり抜けない
-        const g = gScore[k] + cost + (dh < -0.6 ? 2 : 0);
-        if (stamp[nk] !== run || g < gScore[nk]) { stamp[nk] = run; gScore[nk] = g; came[nk] = k; push(nk, g + hfun(nk)); }
+        const b = stepTo(nj * N + ni, h);
+        if (b < 0 || closed[b] === run) continue;
+        const dh = nodeH[b] - h;
+        if (dh < -4.5) continue;                                    // 飛び降りは4.5mまで
+        if (di && dj) {                                             // 角はすり抜けない
+          const p1 = stepTo(j * N + ni, h), p2 = stepTo(nj * N + i, h);
+          if (p1 < 0 || p2 < 0 || Math.abs(nodeH[p1] - h) > 0.8 || Math.abs(nodeH[p2] - h) > 0.8) continue;
+        }
+        const g = gScore[a] + cost + (dh < -0.8 ? 2 : 0);
+        if (stamp[b] !== run || g < gScore[b]) { stamp[b] = run; gScore[b] = g; came[b] = a; push(b, g + hfun(b)); }
       }
     }
-    // 経路を組み立て、向きが変わる点だけ残す
-    const cells = [];
-    for (let k = best; k !== -1; k = came[k]) cells.push(k);
-    cells.reverse();
+    // 経路を組み立て、向きや高さが変わる点だけ残す
+    const ns = [];
+    for (let n = best; n !== -1; n = came[n]) ns.push(n);
+    ns.reverse();
     const pts = [];
-    for (let n = 1; n < cells.length; n++) {
-      const prev = cells[n - 1], cur = cells[n], next = cells[n + 1];
-      const keep = next === undefined || (cur - prev) !== (next - cur) || Math.abs(navH[cur] - navH[prev]) > 0.05;
-      if (keep) pts.push(new THREE.Vector3(-ARENA + (cur % N) + 0.5, navH[cur], -ARENA + ((cur / N) | 0) + 0.5));
+    for (let m = 1; m < ns.length; m++) {
+      const prev = ns[m - 1], cur = ns[m], next = ns[m + 1];
+      const keep = next === undefined || (nodeCell[cur] - nodeCell[prev]) !== (nodeCell[next] - nodeCell[cur]) || Math.abs(nodeH[cur] - nodeH[prev]) > 0.05;
+      if (keep) pts.push(nodePos(cur));
     }
     return pts;
   }
   function randomWalkable() {
-    for (let t = 0; t < 50; t++) { const k = (Math.random() * N * N) | 0; if (navOk[k]) return new THREE.Vector3(-ARENA + (k % N) + 0.5, navH[k], -ARENA + ((k / N) | 0) + 0.5); }
-    return new THREE.Vector3(0, 0, 30);
+    if (!NN) return new THREE.Vector3(0, 0, 30);
+    return nodePos((Math.random() * NN) | 0);
   }
 
   function dispose() {
