@@ -25,7 +25,7 @@ const SWING_HIT = 0.4, PARRY_WINDOW = 0.22;
 const COLORS = ['#5a8fc8', '#b8504a', '#c69a3e', '#6f9a5e', '#8a78ae', '#c47a3c', '#a8607a', '#4f8f86'];
 const TEAM_COLORS = ['#4f86c6', '#c0504a'];
 
-const col = M.createCollision(M.buildMap());
+const col = M.createCollision(M.buildMap('pvp')); // オンライン対戦は遮蔽物の多いマップ
 // 開発中のテスト用：1 にすると瞬間移動の検査を止める（本番では使わない）
 const DEV_TELEPORT = process.env.DEV_TELEPORT === '1';
 const now = () => Date.now();

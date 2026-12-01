@@ -4,8 +4,10 @@
 
 const ARENA = DA.ARENA;
 
-function createWorld(scene, renderer) {
-  const map = DA.buildMap();
+function createWorld(scene, renderer, variant) {
+  const map = DA.buildMap(variant);
+  const root = new THREE.Group(); // このマップの見た目をまとめる（差し替えるときに丸ごと外す）
+  scene.add(root);
   const col = DA.createCollision(map);
 
   // ---------- 床（コンクリート） ----------
@@ -21,7 +23,7 @@ function createWorld(scene, renderer) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2, ARENA * 2), new THREE.MeshStandardMaterial({ map: gridTex, roughness: 0.95 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
-  scene.add(floor);
+  root.add(floor);
 
   // ---------- マップの形（js/map.js）を描く ----------
   const mats = {};
@@ -30,7 +32,7 @@ function createWorld(scene, renderer) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), mat(b.color));
     m.position.set(b.x, b.h / 2, b.z);
     m.castShadow = m.receiveShadow = true;
-    scene.add(m);
+    root.add(m);
   }
   for (const r of map.ramps) {
     const s = new THREE.Shape();
@@ -41,7 +43,7 @@ function createWorld(scene, renderer) {
     if (r.axis === 'z') m.rotation.y = -Math.PI / 2; // 長さ方向を +Z に向ける
     m.position.set(r.x, 0, r.z);
     m.castShadow = m.receiveShadow = true;
-    scene.add(m);
+    root.add(m);
   }
   const { colliders, ramps, rampHeight, clearAt, surfaceAt, pushOut, groundAt, segHit } = col;
 
@@ -137,7 +139,12 @@ function createWorld(scene, renderer) {
     return new THREE.Vector3(0, 0, 30);
   }
 
-  return { ARENA, colliders, ramps, floor, pushOut, groundAt, segHit, pickSpawn, clearAt, findPath, randomWalkable };
+  function dispose() {
+    scene.remove(root);
+    root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+  }
+
+  return { ARENA, variant: map.variant, colliders, ramps, floor, pushOut, groundAt, segHit, pickSpawn, clearAt, findPath, randomWalkable, dispose };
 }
 
 DA.createWorld = createWorld;

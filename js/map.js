@@ -7,7 +7,8 @@ const STEP = 0.45;      // 歩いて上れる段差の高さ
 const RAMP_CLIMB = 0.6; // 坂に乗れる高さの余裕
 
 // ---------- マップの形 ----------
-function buildMap() {
+// variant: 'standard'（ボット戦）／ 'pvp'（オンライン対戦。遮蔽物を増やした版）
+function buildMap(variant) {
   const boxes = [];  // {x,z,w,d,h,color}
   const ramps = [];  // {x,z,axis,len,wid,h0,h1,color}  axis 方向に長さ len。座標が小さい側の高さ h0、大きい側 h1
   const addBox = (x, z, w, d, h, color) => boxes.push({ x, z, w, d, h, color });
@@ -77,7 +78,23 @@ function buildMap() {
     addBox(s * 16, s * 14, 6.5, 2.6, 2.6, C.sand);
     addBox(-s * 16, s * 14, 2.6, 6.5, 2.6, C.sand);
   }
-  return { ARENA, boxes, ramps };
+
+  // 対戦用：開けた場所に遮蔽物を足す（前後左右に対称で、どちらの陣地にも同じだけある）
+  if (variant === 'pvp') {
+    const K = { half: 0x8a877d, wall: 0x67696a, crate: 0x7a6a52 };
+    const COVER = [
+      // [x, z, 幅, 奥行き, 高さ, 色]   高さ1.3 = 腰の高さ（体は隠れ、上から撃てる）、2.4 = 体ごと隠れる壁
+      [22, 20, 3, 0.7, 1.3, K.half], [30, 26, 0.7, 3, 1.3, K.half],   // 尾根と高台のあいだ
+      [6, 20, 2.4, 0.7, 1.3, K.half], [20, 6, 0.7, 2.4, 1.3, K.half],   // 広場の坂の前
+      [10, 32, 4, 0.8, 2.4, K.wall], [34, 10, 0.8, 4, 2.4, K.wall],     // 長い射線を切る壁
+      [48, 28, 3, 3, 1.6, K.crate], [28, 48, 3, 3, 1.6, K.crate],       // 外周の箱
+      [14, 50, 2, 2, 2.4, K.wall], [50, 14, 2, 2, 2.4, K.wall],         // 外周の柱
+      [36, 20, 2.5, 2.5, 1.2, K.crate], [36.8, 20.8, 1.5, 1.5, 2.4, K.crate], // 積み箱
+      [16, 34, 2.5, 2.5, 1.2, K.crate], [16.8, 34.8, 1.5, 1.5, 2.4, K.crate],
+    ];
+    for (const [x, z, w, d, h, c] of COVER) for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(sx * x, sz * z, w, d, h, c);
+  }
+  return { ARENA, boxes, ramps, variant: variant || 'standard' };
 }
 
 // ---------- 当たり判定 ----------

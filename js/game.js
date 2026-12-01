@@ -42,7 +42,13 @@ const SUN_OFFSET = new THREE.Vector3(40, 22, 12).normalize().multiplyScalar(70);
 function followSun(x, z) { sun.target.position.set(x, 0, z); sun.position.set(x + SUN_OFFSET.x, SUN_OFFSET.y, z + SUN_OFFSET.z); }
 followSun(0, 0);
 
-const world = DA.createWorld(scene, renderer);
+let world = DA.createWorld(scene, renderer, 'standard');
+// ボット戦は標準のマップ、オンライン対戦は遮蔽物の多いマップ（サーバーと同じ形）
+function useMap(variant) {
+  if (world.variant === variant) return;
+  world.dispose();
+  world = DA.createWorld(scene, renderer, variant);
+}
 
 // ---------- 効果音（WebAudio で合成） ----------
 let ac = null;
@@ -386,7 +392,7 @@ function poseViewModel(dt) {
 
 // ---------- 戦闘の判定 ----------
 const hooks = {
-  world,
+  get world() { return world; },
   get fighters() { return fighters; },
   get teams() { return match.teams; },
   onSwitch(f) { if (f === player) { sfx.switchW(); updateSlots(); } },
@@ -962,6 +968,7 @@ function startMatch(opts) {
   ui.feed.innerHTML = '';
 
   closeOnline();
+  useMap(opts.online ? 'pvp' : 'standard');
   match.teams = !!opts.teams;
   player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: match.teams ? TEAMS[0].color : '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
   player.team = 0;
@@ -1102,5 +1109,5 @@ function loop() {
 }
 loop();
 
-DA.game = { startMatch, setPaused, quitMatch, lockPointer, world, hooks, step: update, online, get player() { return player; }, get fighters() { return fighters; }, match, pl };
+DA.game = { startMatch, setPaused, quitMatch, lockPointer, get world() { return world; }, hooks, step: update, online, get player() { return player; }, get fighters() { return fighters; }, match, pl };
 })(window.DA);
