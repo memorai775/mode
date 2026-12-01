@@ -386,7 +386,7 @@ const hooks = {
   get fighters() { return fighters; },
   onSwitch(f) { if (f === player) { sfx.switchW(); updateSlots(); } },
   onReload(f) { sfx.reload(volAt(f.pos)); },
-  onSwing(f) { sfx.swing(f.weapon, volAt(f.pos)); slashFx(f); },
+  onSwing(f) { sfx.swing(f.weapon, volAt(f.pos)); slashFx(f); if (f === player) netSend('swing', { k: f.swingKind, c: f.swingCount, dur: r3(f.swingDur) }); },
   fireGun(f) {
     const w = f.weapon;
     const eye = _v.set(f.pos.x, f.eyeY, f.pos.z).clone();
@@ -402,20 +402,24 @@ const hooks = {
       f.view.mesh.updateMatrixWorld(true);
       from = f.view.weapons[f.slot].userData.muzzle.getWorldPosition(new THREE.Vector3());
     }
+    const dirs = [];
     for (let i = 0; i < w.pellets; i++) {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       const dir = fwd.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
       spawnProjectile(f, eye, dir, w, from);
+      dirs.push([r3(dir.x), r3(dir.y), r3(dir.z)]);
     }
+    if (f === player) netSend('fire', { o: [r3(eye.x), r3(eye.y), r3(eye.z)], d: dirs });
     if (f.view) f.view.flash = 0.05;
     sfx.gun(w, f === player ? 1 : volAt(f.pos) * 0.8);
   },
   onSkill(f, sk) {
     const v = volAt(f.pos);
+    if (f === player) netSend('skill', { sk });
     if (sk === 'dash') { sfx.dash(v); if (f === player) fovKick = 14; dashTrail(f); }
     if (sk === 'leap') { sfx.leap(v); if (f === player) fovKick = 5; burst(new THREE.Vector3(f.pos.x, f.pos.y + 0.1, f.pos.z), 0xb8b4a8, 10, 4); }
   },
-  launchWave(f) { spawnWave(f); sfx.wave(volAt(f.pos)); },
+  launchWave(f) { spawnWave(f); sfx.wave(volAt(f.pos)); if (f === player) netSend('wave', {}); },
   // 突進中：体の前1.6m以内の敵を一度ずつ斬る
   dashStrike(f) {
     const w = f.weapon, S = w.skills.dash;
@@ -459,6 +463,15 @@ const hooks = {
 function damage(t, amount, attacker, opts) {
   if (!t.alive || t.invulnT > 0) return 'none';
   const point = opts.point || new THREE.Vector3(t.pos.x, t.pos.y + 1.2, t.pos.z);
+  if (t.isRemote) {
+    // 対人戦：当たったことを相手に知らせる。ガードやパリィは相手の画面で判定する
+    if (attacker === player) {
+      netSend('hit', { to: t.id, dmg: Math.round(amount), melee: !!opts.melee, wave: !!opts.wave, head: !!opts.headshot });
+      showHitmark(opts.headshot);
+    }
+    burst(point, 0xff4466, opts.melee ? 6 : 3, 4);
+    return 'sent';
+  }
   if (t.guard) {
     const dx = attacker.pos.x - t.pos.x, dz = attacker.pos.z - t.pos.z;
     const dl = Math.max(0.01, Math.hypot(dx, dz));
@@ -471,11 +484,13 @@ function damage(t, amount, attacker, opts) {
         sfx.parry();
         if (t === player) flashMsg('パリィ！', 0.7);
         if (attacker === player) flashMsg('弾かれた！', 0.7);
+        if (t === player && attacker.isRemote) { netSend('parried', { to: attacker.id }); netSend('fx', { k: 'parry' }); }
         return 'parry';
       }
       amount *= 1 - t.guardReduce(opts.melee ? 'melee' : opts.wave ? 'wave' : 'bullet');
       burst(point, 0xffe9a8, 8, 5);
       if (t.shield) { sfx.shieldHit(volAt(t.pos)); if (t.view) t.view.shieldFlash = 1; } else sfx.clash(volAt(t.pos));
+      if (t === player) netSend('fx', { k: 'block' });
       t.vel.x -= dx / dl * 2; t.vel.z -= dz / dl * 2;
     }
   }
@@ -490,13 +505,24 @@ function damage(t, amount, attacker, opts) {
 }
 
 function kill(t, attacker, opts) {
+  const how = opts.melee ? '⚔' : opts.wave ? '〜' : opts.headshot ? '◎' : '▸';
+  if (online.on) {
+    t.alive = false; t.hp = 0; t.respawnT = 3;
+    burst(new THREE.Vector3(t.pos.x, t.pos.y + 1.1, t.pos.z), t.color, 30, 9);
+    sfx.death();
+    if (t === player) {
+      netSend('died', { by: attacker.id, how, weapon: attacker.weapon.name });
+      ui.death.innerHTML = `<b>やられた！</b><br><span style="color:${attacker.color}">${esc(attacker.name)}</span> の ${attacker.weapon.name}<br><small id="respawnT"></small>`;
+      ui.death.style.display = 'block';
+    }
+    return;
+  }
   t.alive = false; t.hp = 0; t.deaths++;
   t.respawnT = 3;
   attacker.kills++;
   burst(new THREE.Vector3(t.pos.x, t.pos.y + 1.1, t.pos.z), t.color, 30, 9);
   sfx.death();
-  const how = opts.melee ? '⚔' : opts.wave ? '〜' : opts.headshot ? '◎' : '▸';
-  addFeed(`<b style="color:${attacker.color}">${attacker.name}</b> ${how} <span style="color:${attacker.weapon.color}">${attacker.weapon.name}</span> <b style="color:${t.color}">${t.name}</b>`);
+  addFeed(`<b style="color:${attacker.color}">${esc(attacker.name)}</b> ${how} <span style="color:${attacker.weapon.color}">${attacker.weapon.name}</span> <b style="color:${t.color}">${esc(t.name)}</b>`);
   if (attacker === player) { sfx.kill(); flashMsg(`${t.name} を倒した`, 1.2); }
   if (t === player) {
     ui.death.innerHTML = `<b>やられた！</b><br><span style="color:${attacker.color}">${attacker.name}</span> の ${attacker.weapon.name}<br><small id="respawnT"></small>`;
@@ -542,7 +568,8 @@ function updateProjectiles(dt) {
     }
     if (tHit != null) {
       const hp = new THREE.Vector3(a.x + dx * tHit, a.y + dy * tHit, a.z + dz * tHit);
-      if (target) {
+      if (target && p.visualOnly) burst(hp, 0xff4466, 3, 3);
+      else if (target) {
         const head = hp.y > target.pos.y + 1.5;
         if (p.wave) damage(target, p.dmg, p.owner, { wave: true, point: hp });
         else damage(target, p.dmg * (head ? (p.w.headMul || 1.5) : 1), p.owner, { headshot: head, point: hp });
@@ -601,7 +628,7 @@ function updateHud() {
   const sight = w.parts && w.parts.sight;
   ui.reticle.className = w.kind === 'gun' && adsDone && sight !== 'scope' ? sight : '';
   const rival = Math.max(0, ...fighters.filter(o => o !== player).map(o => o.kills));
-  ui.score.innerHTML = `あなた <b>${player.kills}</b> ・ ライバル最高 <b>${rival}</b> ・ 目標 ${match.killTarget}キル`;
+  ui.score.innerHTML = (online.on ? `ルーム ${esc(online.room)}（${fighters.length}人） ・ ` : '') + `あなた <b>${player.kills}</b> ・ ライバル最高 <b>${rival}</b> ・ 目標 ${match.killTarget}キル`;
   if (ui.board.style.display === 'block') renderBoard();
   if (!player.alive) { const el = $('respawnT'); if (el) el.textContent = `${Math.ceil(player.respawnT)} 秒後に復活`; }
 }
@@ -626,7 +653,7 @@ function renderSkills(f, w) {
 }
 function renderBoard(title) {
   const sorted = [...fighters].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-  const rows = sorted.map((f, i) => `<tr class="${f === player ? 'me' : ''}"><td>${i + 1}</td><td style="color:${f.color}">${f.name}</td>` +
+  const rows = sorted.map((f, i) => `<tr class="${f === player ? 'me' : ''}"><td>${i + 1}</td><td style="color:${f.color}">${esc(f.name)}</td>` +
     `<td>${f.weapons.map(w => w.name).join(' / ')}</td><td>${f.kills}</td><td>${f.deaths}</td></tr>`).join('');
   const html = `${title || ''}<table><tr><th>#</th><th>名前</th><th>武器</th><th>キル</th><th>デス</th></tr>${rows}</table>`;
   return html;
@@ -707,6 +734,212 @@ function playerInput() {
   return inp;
 }
 
+// ---------- オンライン対戦 ----------
+// 自分の動きを 20 回/秒 送り、ほかの人の動きを受け取って表示する。
+// 当たり判定は撃った人の画面、ガードとパリィは受けた人の画面で決め、キル数はサーバーが数える。
+const online = { on: false, ws: null, sendT: 0, room: '', closing: false };
+const r3 = v => Math.round(v * 1000) / 1000;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+function netSend(t, data) {
+  if (!online.on || !online.ws || online.ws.readyState !== 1) return;
+  online.ws.send(JSON.stringify(Object.assign({ t }, data)));
+}
+const byId = id => fighters.find(f => f.id === id);
+
+function sendState() {
+  const f = player;
+  netSend('state', {
+    p: [r3(f.pos.x), r3(f.pos.y), r3(f.pos.z)], v: [r3(f.vel.x), r3(f.vel.y), r3(f.vel.z)],
+    y: r3(f.yaw), pi: r3(f.pitch), s: f.slot, hp: Math.ceil(f.hp), a: f.alive ? 1 : 0,
+    g: f.guard ? 1 : 0, ai: f.aiming ? 1 : 0, sw: r3(f.swingT), sd: r3(f.swingDur), sk: f.swingKind, sc: f.swingCount,
+    d: r3(Math.max(0, f.dashT)), r: r3(f.recoil),
+  });
+}
+
+// ネット越しの設定は信用せず、知らない武器は既定のものに置き換える
+function safeLoadout(lo) {
+  const def = DA.defaultLoadout();
+  return [0, 1].map(i => {
+    const c = lo && lo[i];
+    if (!c || !DA.WEAPONS[c.type]) return def[i];
+    const cfg = DA.makeConfig(c.type, /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : DA.COLORS[0]);
+    for (const k in cfg.parts) if (c.parts && typeof c.parts[k] === 'string') cfg.parts[k] = c.parts[k];
+    return cfg;
+  });
+}
+function addRemote(info) {
+  if (byId(info.id)) return;
+  const f = new DA.Fighter({ id: info.id, name: String(info.name).slice(0, 10), color: info.color, loadout: safeLoadout(info.loadout), shield: info.shield });
+  f.isRemote = true;
+  f.kills = info.kills || 0; f.deaths = info.deaths || 0;
+  f.alive = false; f.invulnT = 0;
+  fighters.push(f);
+  makeFighterView(f);
+}
+function removeRemote(id) {
+  const f = byId(id);
+  if (!f) return;
+  removeFighterView(f);
+  fighters = fighters.filter(o => o !== f);
+}
+function applyScores(list) {
+  for (const sc of list || []) { const f = byId(sc.id); if (f) { f.kills = sc.kills; f.deaths = sc.deaths; } }
+}
+function applyState(f, m) {
+  if (!Array.isArray(m.p) || !Array.isArray(m.v)) return;
+  if (!f.net) f.net = { target: new THREE.Vector3(), yaw: 0, at: 0 };
+  f.net.target.set(+m.p[0] || 0, +m.p[1] || 0, +m.p[2] || 0);
+  f.vel.set(+m.v[0] || 0, +m.v[1] || 0, +m.v[2] || 0);
+  f.net.yaw = +m.y || 0; f.pitch = +m.pi || 0;
+  f.net.at = performance.now();
+  if (m.s === 0 || m.s === 1) f.slot = m.s;
+  f.hp = +m.hp || 0;
+  if (m.a && !f.alive) { f.alive = true; f.pos.copy(f.net.target); f.yaw = f.net.yaw; } // 復活したら瞬間移動
+  if (!m.a) f.alive = false;
+  f.guard = !!m.g; f.aiming = !!m.ai; f.dashT = +m.d || 0; f.recoil = +m.r || 0;
+  f.swingKind = m.sk === 'spin' || m.sk === 'wave' ? m.sk : 'normal';
+  f.swingDur = +m.sd || 0.5; f.swingCount = m.sc | 0;
+  if (Math.abs(f.swingT - (+m.sw)) > 0.15) f.swingT = +m.sw;
+}
+// ほかの人の位置を、受け取った位置へ滑らかに寄せる（少し先を予測する）
+function updateRemotes(dt) {
+  for (const f of fighters) {
+    if (!f.isRemote || !f.net) continue;
+    const ahead = Math.min(0.1, (performance.now() - f.net.at) / 1000);
+    const tgt = _v.copy(f.net.target).addScaledVector(f.vel, ahead);
+    if (f.pos.distanceTo(tgt) > 4) f.pos.copy(tgt); else f.pos.lerp(tgt, Math.min(1, dt * 15));
+    f.yaw += angDiff(f.net.yaw, f.yaw) * Math.min(1, dt * 20);
+    f.walkT += dt * Math.hypot(f.vel.x, f.vel.z) * 1.6;
+    if (f.swingT >= 0) { f.swingT += dt; if (f.swingT >= f.swingDur) f.swingT = -1; }
+    if (f.dashT > 0) f.dashT -= dt;
+    if (f.view) f.view.flash -= dt;
+  }
+}
+
+function onNetMessage(m) {
+  const f = m.id != null ? byId(m.id) : null;
+  switch (m.t) {
+    case 'welcome':
+      player.id = m.id; player.color = m.color;
+      online.room = m.room;
+      match.killTarget = m.killTarget;
+      (m.players || []).forEach(addRemote);
+      match.running = true; match.over = false;
+      flashMsg(`ルーム「${m.room}」に参加`, 1.6);
+      break;
+    case 'join': addRemote(m.player); addFeed(`<b style="color:${m.player.color}">${esc(m.player.name)}</b> が参加`); break;
+    case 'leave': { const o = byId(m.id); if (o) addFeed(`<b style="color:${o.color}">${esc(o.name)}</b> が退出`); removeRemote(m.id); break; }
+    case 'state': if (f) applyState(f, m); break;
+    case 'fire': {
+      if (!f || !Array.isArray(m.d)) break;
+      const w = f.weapon;
+      if (w.kind !== 'gun') break;
+      const o = new THREE.Vector3(+m.o[0], +m.o[1], +m.o[2]);
+      let from = null;
+      if (f.view) { f.view.mesh.updateMatrixWorld(true); from = f.view.weapons[f.slot].userData.muzzle.getWorldPosition(new THREE.Vector3()); }
+      for (const d of m.d.slice(0, 12)) {
+        spawnProjectile(f, o, new THREE.Vector3(+d[0], +d[1], +d[2]).normalize(), w, from);
+        projectiles[projectiles.length - 1].visualOnly = true;
+      }
+      if (f.view) f.view.flash = 0.05;
+      sfx.gun(w, volAt(f.pos) * 0.8);
+      break;
+    }
+    case 'swing':
+      if (!f || f.weapon.kind !== 'melee') break;
+      f.swingKind = m.k === 'spin' || m.k === 'wave' ? m.k : 'normal'; f.swingCount = m.c | 0; f.swingDur = +m.dur || f.weapon.swing; f.swingT = 0;
+      sfx.swing(f.weapon, volAt(f.pos)); slashFx(f);
+      break;
+    case 'skill':
+      if (!f || f.weapon.kind !== 'melee') break;
+      if (m.sk === 'dash') { f.dashT = f.weapon.skills.dash.time; f.dashDir.set(-Math.sin(f.yaw), 0, -Math.cos(f.yaw)); }
+      if (m.sk === 'dash' || m.sk === 'leap') hooks.onSkill.call(null, f, m.sk);
+      break;
+    case 'wave':
+      if (!f || f.weapon.kind !== 'melee') break;
+      spawnWave(f); projectiles[projectiles.length - 1].visualOnly = true;
+      sfx.wave(volAt(f.pos));
+      break;
+    case 'fx':
+      if (!f) break;
+      if (m.k === 'block') { if (f.shield) { sfx.shieldHit(volAt(f.pos)); if (f.view) f.view.shieldFlash = 1; } else sfx.clash(volAt(f.pos)); }
+      if (m.k === 'parry') { sfx.parry(); burst(new THREE.Vector3(f.pos.x, f.pos.y + 1.3, f.pos.z), 0xffffff, 14, 6); }
+      break;
+    case 'hit': { // 自分が当てられた：ガード・パリィを含めて自分の画面で判定する
+      const a = byId(m.from);
+      if (!a || !player.alive) break;
+      const dmg = Math.max(0, Math.min(200, +m.dmg || 0));
+      const res = damage(player, dmg, a, { melee: !!m.melee, wave: !!m.wave, headshot: !!m.head });
+      if (res === 'hit' && m.melee) { // 斬られたらノックバック
+        const dx = player.pos.x - a.pos.x, dz = player.pos.z - a.pos.z, dl = Math.max(0.01, Math.hypot(dx, dz));
+        player.vel.x += dx / dl * (3 + dmg / 15); player.vel.z += dz / dl * (3 + dmg / 15);
+      }
+      break;
+    }
+    case 'parried': // 自分の攻撃が弾かれた
+      player.staggerT = 0.9; player.swingT = -1; player.dashT = 0;
+      sfx.parry(); flashMsg('弾かれた！', 0.7);
+      break;
+    case 'kill': {
+      applyScores(m.scores);
+      const v = byId(m.victim), k = m.killer != null ? byId(m.killer) : null;
+      if (v && v.isRemote) { v.alive = false; burst(new THREE.Vector3(v.pos.x, v.pos.y + 1.1, v.pos.z), v.color, 30, 9); sfx.death(); }
+      if (v) addFeed(k ? `<b style="color:${k.color}">${esc(k.name)}</b> ${esc(m.how || '▸')} ${esc(m.weapon || '')} <b style="color:${v.color}">${esc(v.name)}</b>`
+                       : `<b style="color:${v.color}">${esc(v.name)}</b> がやられた`);
+      if (k === player && v !== player) { sfx.kill(); flashMsg(`${v ? v.name : ''} を倒した`, 1.2); }
+      break;
+    }
+    case 'end': {
+      applyScores(m.scores);
+      const w = byId(m.winner) || player;
+      match.over = true; match.running = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+      ui.result.querySelector('.inner').innerHTML = renderBoard(`<h2>${w === player ? '勝利！' : `${esc(w.name)} の勝ち`}</h2><p>${Math.round(m.restartIn / 1000)}秒後に次の試合が始まります</p>`);
+      ui.result.style.display = 'flex';
+      break;
+    }
+    case 'restart':
+      applyScores(m.scores);
+      ui.result.style.display = 'none';
+      match.over = false; match.running = true;
+      respawn(player);
+      flashMsg('次の試合 ENGAGE', 1.5);
+      setPaused(true); // クリックで再開（マウスの固定にはクリックが必要）
+      break;
+    case 'error':
+      online.error = m.msg;
+      break;
+  }
+}
+
+function connectOnline(opts) {
+  let url = String(opts.online.server || '').trim();
+  if (!url) url = location.host || 'localhost:3000';
+  url = url.replace(/^http/, 'ws');
+  if (!/^wss?:\/\//.test(url)) url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + url;
+  online.on = true; online.closing = false; online.error = null;
+  flashMsg('サーバーに接続中…', 10);
+  let ws;
+  try { ws = new WebSocket(url); } catch (e) { netFailed('接続先のアドレスが正しくありません'); return; }
+  online.ws = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', room: opts.online.room, name: opts.name, loadout: opts.loadout, shield: opts.shield, killTarget: opts.killTarget }));
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } onNetMessage(m); };
+  ws.onclose = () => { if (!online.closing) netFailed(online.error || 'サーバーとの接続が切れました（サーバーが起動しているか、アドレスが正しいか確認してください）'); };
+}
+function netFailed(msg) {
+  online.on = false;
+  match.running = false; match.over = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  ui.pause.style.display = 'none';
+  ui.result.querySelector('.inner').innerHTML = `<h2>接続できません</h2><p>${esc(msg)}</p>`;
+  ui.result.style.display = 'flex';
+}
+function closeOnline() {
+  if (online.ws) { online.closing = true; try { online.ws.close(); } catch (_) {} }
+  online.ws = null; online.on = false;
+}
+
 // ---------- 試合の進行 ----------
 function startMatch(opts) {
   ensureAudio();
@@ -716,10 +949,11 @@ function startMatch(opts) {
   effects.splice(0).forEach(fx => scene.remove(fx.obj));
   ui.feed.innerHTML = '';
 
+  closeOnline();
   player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
   fighters = [player];
   const rnd = Math.random;
-  for (let i = 0; i < opts.bots; i++) {
+  for (let i = 0; i < (opts.online ? 0 : opts.bots); i++) {
     // ボットは「銃＋近接」か「近接2本」か「銃2丁」のどれか
     const r = rnd();
     const lo = r < 0.6 ? [DA.randomConfig('gun'), DA.randomConfig('melee')] : r < 0.8 ? [DA.randomConfig('melee'), DA.randomConfig('melee')] : [DA.randomConfig('gun'), DA.randomConfig('gun')];
@@ -735,12 +969,13 @@ function startMatch(opts) {
   fighters.forEach(respawn);
   match.killTarget = opts.killTarget;
   match.running = true; match.over = false; match.time = 0;
+  if (opts.online) { match.running = false; connectOnline(opts); } // 参加できてから動き出す
   ui.hud.style.display = 'block';
   ui.result.style.display = 'none';
   ui.death.style.display = 'none';
   setPaused(false);
   updateSlots();
-  flashMsg('ENGAGE', 1.2);
+  if (!opts.online) flashMsg('ENGAGE', 1.2);
 }
 function setPaused(p) {
   match.paused = p;
@@ -757,6 +992,7 @@ function endMatch(winner) {
   ui.result.style.display = 'flex';
 }
 function quitMatch() {
+  closeOnline();
   match.running = false; match.over = true;
   ui.pause.style.display = 'none'; ui.result.style.display = 'none';
   ui.hud.style.display = 'none';
@@ -783,6 +1019,7 @@ let shake = 0, camY = 0, fovKick = 0;
 function update(dt) {
   match.time += dt;
   for (const f of fighters) {
+    if (f.isRemote) continue;
     if (!f.alive) { f.respawnT -= dt; if (f.respawnT <= 0) respawn(f); continue; }
     const inp = f === player ? playerInput() : DA.AI.think(f, hooks, dt);
     f.step(dt, inp, hooks);
@@ -796,6 +1033,7 @@ function update(dt) {
     if (d < min && d > 1e-4) { const push = (min - d) / 2; a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; b.pos.x += dx / d * push; b.pos.z += dz / d * push; }
   }
   updateProjectiles(dt);
+  if (online.on) { online.sendT -= dt; if (online.sendT <= 0) { online.sendT = 0.05; sendState(); } }
 }
 function updateEffects(dt) {
   for (let i = effects.length - 1; i >= 0; i--) {
@@ -819,6 +1057,7 @@ function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (match.running && !match.paused) update(dt);
+  if (online.on) updateRemotes(dt);
   if (player && (match.running || match.over) && ui.hud.style.display !== 'none') {
     fighters.forEach(f => poseFighter(f, dt));
     // カメラ
@@ -846,5 +1085,5 @@ function loop() {
 }
 loop();
 
-DA.game = { startMatch, setPaused, quitMatch, lockPointer, world, hooks, step: update, get player() { return player; }, get fighters() { return fighters; }, match, pl };
+DA.game = { startMatch, setPaused, quitMatch, lockPointer, world, hooks, step: update, online, get player() { return player; }, get fighters() { return fighters; }, match, pl };
 })(window.DA);

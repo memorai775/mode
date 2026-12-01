@@ -14,7 +14,7 @@ function load() {
       return s;
     }
   } catch (_) {}
-  return { loadout: DA.defaultLoadout(), shield: 'none', name: 'あなた', bots: 5, killTarget: 15, difficulty: 'normal' };
+  return { loadout: DA.defaultLoadout(), shield: 'none', name: 'あなた', bots: 5, killTarget: 15, difficulty: 'normal', mode: 'bots', server: '', room: 'room1' };
 }
 const state = load();
 let slot = 0;
@@ -107,6 +107,11 @@ function render() {
 
   $('pname').value = state.name;
   $('bots').value = state.bots; $('kills').value = state.killTarget; $('diff').value = state.difficulty;
+  $('mode').value = state.mode || 'bots';
+  // サーバーの欄：このページをサーバーから開いているなら、そのアドレスを最初から入れておく
+  if (!state.server && /^https?:$/.test(location.protocol)) state.server = location.host;
+  $('server').value = state.server || ''; $('room').value = state.room || 'room1';
+  $('settings').classList.toggle('online', state.mode === 'online');
   rebuildPreview();
 }
 
@@ -137,10 +142,14 @@ $('pname').addEventListener('input', e => { state.name = e.target.value.slice(0,
 $('bots').addEventListener('change', e => { state.bots = +e.target.value; save(); });
 $('kills').addEventListener('change', e => { state.killTarget = +e.target.value; save(); });
 $('diff').addEventListener('change', e => { state.difficulty = e.target.value; save(); });
+$('mode').addEventListener('change', e => { state.mode = e.target.value; save(); $('settings').classList.toggle('online', state.mode === 'online'); });
+$('server').addEventListener('input', e => { state.server = e.target.value.trim().slice(0, 120); save(); });
+$('room').addEventListener('input', e => { state.room = e.target.value.trim().slice(0, 20); save(); });
 
 function go() {
   $('loadout').style.display = 'none';
-  DA.game.startMatch({ loadout: JSON.parse(JSON.stringify(state.loadout)), shield: state.shield, name: state.name.trim() || 'あなた', bots: state.bots, killTarget: state.killTarget, difficulty: state.difficulty });
+  DA.game.startMatch({ online: state.mode === 'online' ? { server: state.server, room: state.room || 'room1' } : null,
+    loadout: JSON.parse(JSON.stringify(state.loadout)), shield: state.shield, name: state.name.trim() || 'あなた', bots: state.bots, killTarget: state.killTarget, difficulty: state.difficulty });
 }
 function show() {
   DA.game.quitMatch();
