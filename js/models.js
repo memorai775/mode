@@ -213,44 +213,97 @@ function buildShieldMesh(type, color, firstPerson) {
   return g;
 }
 
-// ファイター（人型）。前方は -Z
+// ファイター（人型）。前方は -Z。当たり判定の円柱（半径0.42・高さ1.85）に収まる大きさ
+// 関節：腰（torso）→ 肩（armR/armL）→ ひじ（elbow）→ 手（hand）、股関節（legs）→ ひざ（knees）
 function buildFighterMesh(color) {
   const g = new THREE.Group();
-  const suit = new THREE.MeshStandardMaterial({ color: 0x33363b, metalness: 0.2, roughness: 0.8 });
-  const plate = new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.4, emissive: new THREE.Color(color).multiplyScalar(0.15) });
-  const visor = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.15, metalness: 0.6 });
+  const suit = new THREE.MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.15, roughness: 0.85 });
+  const plate = new THREE.MeshStandardMaterial({ color, metalness: 0.45, roughness: 0.45, emissive: new THREE.Color(color).multiplyScalar(0.12) });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x232529, metalness: 0.3, roughness: 0.7 });
+  const strap = new THREE.MeshStandardMaterial({ color: 0x4a4034, metalness: 0.1, roughness: 0.9 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x12151a, metalness: 0.7, roughness: 0.12 });
+  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.3) });
+  // 縦向きの円柱（上の半径・下の半径・長さ）
+  const limb = (rt, rb, len, mat, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, len, 10), mat);
+    m.position.set(x, y, z); return m;
+  };
+  const ball = (r, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), mat);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m;
+  };
 
-  const torso = box(0.52, 0.66, 0.3, suit, 0, 1.17, 0);
-  torso.add(box(0.54, 0.22, 0.32, plate, 0, 0.18, 0));
+  // 腰（ベルトとポーチ）
+  const hips = new THREE.Group();
+  hips.position.y = 0.95;
+  hips.add(box(0.34, 0.18, 0.22, suit));
+  hips.add(box(0.37, 0.07, 0.25, strap, 0, 0.07, 0));
+  for (const sx of [-1, 1]) hips.add(box(0.09, 0.1, 0.06, strap, sx * 0.12, 0.03, -0.14));
+  hips.add(box(0.06, 0.16, 0.1, dark, 0.2, -0.02, 0.02));           // 右腰のホルスター
+  g.add(hips);
+
+  // 胴（腹・胸・防弾プレート・バックパック）。腰を中心に前傾できる
+  const torso = new THREE.Group();
+  torso.position.y = 1.04;
+  torso.add(box(0.3, 0.2, 0.2, suit, 0, 0.1, 0));
+  torso.add(box(0.4, 0.3, 0.24, suit, 0, 0.34, 0));
+  torso.add(box(0.36, 0.25, 0.06, plate, 0, 0.35, -0.135));          // 胸のプレート
+  torso.add(box(0.3, 0.05, 0.03, dark, 0, 0.26, -0.17));              // プレートの帯
+  torso.add(box(0.3, 0.34, 0.13, strap, 0, 0.33, 0.185));             // バックパック
+  torso.add(box(0.26, 0.08, 0.1, dark, 0, 0.12, 0.17));               // 背中の小物入れ
+  torso.add(box(0.26, 0.06, 0.22, plate, 0, 0.5, 0));                 // えり
+  torso.add(limb(0.05, 0.055, 0.08, suit, 0, 0.55, 0));               // 首
+  g.add(torso);
+
+  // 頭（ヘルメット・バイザー・耳当て）
   const head = new THREE.Group();
-  head.position.set(0, 1.62, 0);
-  head.add(box(0.3, 0.3, 0.3, plate, 0, 0.08, 0));
-  head.add(box(0.24, 0.06, 0.02, visor, 0, 0.1, -0.155));
-  g.add(torso, head);
+  head.position.y = 0.62;
+  head.add(ball(0.135, plate, 0, 0.03, 0.01, 1, 0.92, 1.08));        // ヘルメット
+  head.add(box(0.16, 0.1, 0.14, suit, 0, -0.06, -0.01));              // あご
+  head.add(box(0.21, 0.075, 0.06, glass, 0, 0.0, -0.115));            // バイザー
+  head.add(box(0.18, 0.012, 0.01, glow, 0, 0.0, -0.147));             // バイザーの光
+  for (const sx of [-1, 1]) { const e = limb(0.04, 0.04, 0.04, dark, sx * 0.135, -0.01, 0); e.rotation.z = Math.PI / 2; head.add(e); }
+  torso.add(head);
 
-  const legs = [];
-  for (const sx of [-1, 1]) {
-    const hip = new THREE.Group();
-    hip.position.set(sx * 0.14, 0.84, 0);
-    hip.add(box(0.19, 0.84, 0.22, suit, 0, -0.42, 0));
-    hip.add(box(0.2, 0.08, 0.24, plate, 0, -0.8, -0.01));
-    g.add(hip);
-    legs.push(hip);
-  }
+  // 腕：肩 → 上腕 → ひじ → 前腕 → 手袋（手の位置に武器や盾を付ける）
   const arms = [];
   for (const sx of [1, -1]) {
     const sh = new THREE.Group();
-    sh.position.set(sx * 0.35, 1.42, 0);
-    sh.add(box(0.15, 0.58, 0.15, suit, 0, -0.29, 0));
-    sh.add(box(0.18, 0.16, 0.18, plate, 0, -0.02, 0));
+    sh.position.set(sx * 0.25, 0.44, 0);
+    sh.add(ball(0.085, plate, sx * 0.02, 0.01, 0, 1.2, 0.8, 1.1));     // 肩当て
+    sh.add(limb(0.058, 0.05, 0.28, suit, 0, -0.14, 0));
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.28;
+    elbow.add(ball(0.05, dark));
+    elbow.add(limb(0.05, 0.042, 0.25, suit, 0, -0.125, 0));
+    elbow.add(box(0.075, 0.09, 0.09, dark, 0, -0.29, 0));             // 手袋
     const hand = new THREE.Group();
-    hand.position.set(0, -0.58, 0);
-    sh.add(hand);
-    sh.userData.hand = hand;
-    g.add(sh);
+    hand.position.y = -0.3;
+    elbow.add(hand);
+    sh.add(elbow);
+    sh.userData.hand = hand; sh.userData.elbow = elbow;
+    torso.add(sh);
     arms.push(sh);
   }
-  g.userData = { torso, head, legs, armR: arms[0], armL: arms[1] };
+
+  // 脚：股関節 → 太もも → ひざ → すね → ブーツ
+  const legs = [], knees = [];
+  for (const sx of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(sx * 0.1, 0.93, 0);
+    hip.add(limb(0.085, 0.068, 0.44, suit, 0, -0.22, 0));
+    hip.add(box(0.05, 0.12, 0.1, strap, sx * 0.08, -0.16, -0.02));     // 太もものポーチ
+    const knee = new THREE.Group();
+    knee.position.y = -0.44;
+    knee.add(box(0.11, 0.1, 0.06, plate, 0, 0, -0.06));                // ひざ当て
+    knee.add(limb(0.065, 0.05, 0.42, suit, 0, -0.21, 0));
+    knee.add(box(0.12, 0.09, 0.26, dark, 0, -0.45, -0.04));            // ブーツ
+    hip.add(knee);
+    g.add(hip);
+    legs.push(hip); knees.push(knee);
+  }
+
+  g.userData = { torso, head, hips, legs, knees, armR: arms[0], armL: arms[1] };
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }

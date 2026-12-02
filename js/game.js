@@ -297,13 +297,26 @@ function poseFighter(f, dt) {
   if (!m.visible) return;
   m.position.copy(f.pos);
   m.rotation.y = f.yaw;
-  const sp = Math.hypot(f.vel.x, f.vel.z);
-  const sw = Math.sin(f.walkT) * Math.min(1, sp / 6) * 0.7;
-  u.legs[0].rotation.x = sw; u.legs[1].rotation.x = -sw;
-  u.head.rotation.x = f.pitch * 0.6;
+  const sp = Math.hypot(f.vel.x, f.vel.z), run = Math.min(1, sp / 6);
+  // 脚：股関節を前後に振り、ひざは後ろへ振るときに曲げる。空中ではひざを引き寄せる
+  const air = f.onGround === false && Math.abs(f.vel.y) > 0.5;
+  for (let i = 0; i < 2; i++) {
+    const ph = f.walkT + (i ? Math.PI : 0);
+    u.legs[i].rotation.x = air ? 0.35 : Math.sin(ph) * run * 0.75;
+    u.knees[i].rotation.x = air ? -0.9 : -(0.08 + run * (0.25 + 0.7 * Math.max(0, -Math.cos(ph))));
+  }
+  // 胴：走ると前傾し、上下に揺れる。止まっているときは呼吸でわずかに動く
+  const breathe = Math.sin(match.time * 2.2 + f.id) * 0.006;
+  const bob = Math.abs(Math.sin(f.walkT)) * 0.035 * run;
+  u.torso.position.y = 1.04 + bob + breathe;
+  u.hips.position.y = 0.95 + bob * 0.6;
+  u.torso.rotation.x = -0.18 * run * (sp > 7 ? 1.4 : 1);
+  u.head.rotation.x = f.pitch * 0.6 + 0.18 * run;
   v.weapons.forEach((wm, i) => wm.visible = i === f.slot);
   const w = f.weapon, arm = u.armR, armL = u.armL;
   arm.rotation.set(0, 0, 0); armL.rotation.set(0, 0, 0);
+  const bend = (a, e) => { a.userData.elbow.rotation.x = e; a.userData.hand.rotation.x = -e; };
+  bend(arm, 0.25); bend(armL, 0.3);
   const wm = v.weapons[f.slot];
   wm.rotation.set(-Math.PI / 2, 0, 0);
   if (w.kind === 'gun') {
@@ -330,13 +343,15 @@ function poseFighter(f, dt) {
     wm.rotateX(0.9);
     armL.rotation.x = 0.4;
   }
-  if (f.shield) {
+  if (f.shield && v.shield) {
     v.shieldK = lerp(v.shieldK, f.guard ? 1 : 0, Math.min(1, dt * 14));
     v.shieldFlash = Math.max(0, v.shieldFlash - dt * 4);
     v.shield.userData.set(v.shieldK, v.shieldFlash);
     if (f.guard) armL.rotation.set(Math.PI / 2 + f.pitch * 0.5, 0.35, 0); // 盾を正面に
     else if (w.kind !== 'gun') armL.rotation.set(0.5, 0, -0.15);
   }
+  // 前傾しても狙う向きが変わらないよう、腕の角度から胴の傾きを差し引く
+  arm.rotation.x -= u.torso.rotation.x; armL.rotation.x -= u.torso.rotation.x;
   if (v.tag) {
     v.tag.position.set(f.pos.x, f.pos.y + 2.15, f.pos.z);
     v.tag.quaternion.copy(camera.quaternion);
