@@ -107,7 +107,7 @@ const $ = id => document.getElementById(id);
 const ui = {
   hud: $('hud'), hp: $('hp'), hpfill: $('hpfill'), weapon: $('wname'), ammo: $('ammoNum'), ammoMax: $('ammoMax'), ammoHint: $('ammoHint'),
   slots: $('slots'), score: $('scoreTop'), feed: $('feed'), msg: $('msg'), dmg: $('dmg'), cross: $('crosshair'), hitmark: $('hitmark'),
-  scope: $('scope'), reticle: $('reticle'), skills: $('skills'), board: $('board'), death: $('death'), pause: $('pause'), result: $('result'), guardHint: $('guardHint'),
+  scope: $('scope'), reticle: $('reticle'), skills: $('skills'), ptbar: $('ptbar'), ptmark: $('ptmark'), board: $('board'), death: $('death'), pause: $('pause'), result: $('result'), guardHint: $('guardHint'),
 };
 
 // ---------- エフェクト ----------
@@ -200,7 +200,7 @@ function spawnWave(owner) {
 let fighters = [];
 let player = null;
 let settings = null;
-const match = { running: false, paused: false, over: false, killTarget: 15, time: 0, teams: false };
+const match = { running: false, paused: false, over: false, killTarget: 15, time: 0, teams: false, mode: 'dm', pg: null };
 // チーム戦：0 = 青、1 = 赤
 const TEAMS = [{ name: '青', color: '#4f86c6' }, { name: '赤', color: '#c0504a' }];
 const isAlly = (a, b) => match.teams && a !== b && a.team === b.team;
@@ -467,6 +467,7 @@ const hooks = {
   get world() { return world; },
   get fighters() { return fighters; },
   get teams() { return match.teams; },
+  get pointGoal() { return activePoint(); },
   onSwitch(f) { if (f === player) { sfx.switchW(); updateSlots(); } },
   onReload(f) { sfx.reload(volAt(f.pos)); if (f === player) netSend('reload', {}); },
   onSwing(f) { sfx.swing(f.weapon, volAt(f.pos)); slashFx(f); if (f === player) netSend('swing', { k: f.swingKind, c: f.swingCount, dur: r3(f.swingDur) }); },
@@ -601,6 +602,7 @@ function kill(t, attacker, opts) {
     ui.death.style.display = 'block';
   }
   if (practice.on) { t.respawnT = 1.5; return; }
+  if (match.mode === 'point') return; // 拠点確保は拠点で決着する
   if (match.teams ? teamScore(attacker.team) >= match.killTarget : attacker.kills >= match.killTarget) endMatch(attacker);
 }
 
@@ -714,6 +716,10 @@ function updateHud() {
     const l = practice.last;
     ui.score.innerHTML = `練習場 ・ 最後のダメージ <b>${l ? l.dmg : '-'}</b>${l && l.head ? '（頭）' : l && l.blocked ? '（ガード）' : ''}` +
       ` ・ 直近5秒の合計 <b>${sum}</b> ・ 倒した数 <b>${player.kills}</b>`;
+  } else if (match.mode === 'point') {
+    const pg = match.pg;
+    ui.score.innerHTML = room + (pg && pg.scores ? `<span style="color:${TEAMS[0].color}">青 <b>${pg.scores[0]}</b></span> − <span style="color:${TEAMS[1].color}"><b>${pg.scores[1]}</b> 赤</span> ・ ` : '') +
+      `あなたは<span style="color:${TEAMS[player.team].color}">${TEAMS[player.team].name}チーム</span> ・ 拠点を${pg ? pg.target : '-'}回確保で勝ち`;
   } else if (match.teams) {
     ui.score.innerHTML = room + `<span style="color:${TEAMS[0].color}">青 <b>${teamScore(0)}</b></span> − <span style="color:${TEAMS[1].color}"><b>${teamScore(1)}</b> 赤</span> ・ あなたは<span style="color:${TEAMS[player.team].color}">${TEAMS[player.team].name}チーム</span> ・ 目標 ${match.killTarget}キル`;
   } else {
@@ -828,6 +834,102 @@ function playerInput() {
   return inp;
 }
 
+// ---------- 拠点確保 ----------
+// 拠点：地面の円＋確保ゲージの輪＋光の柱。画面には方向と距離の印、上部に状態とゲージ
+function activePoint() {
+  const pg = match.pg;
+  if (match.mode !== 'point' || !pg || pg.state === 'done' || pg.cur == null) return null;
+  return world.points[pg.cur] || null;
+}
+const PT_NEUTRAL = new THREE.Color(0xe7e4dc), PT_CONTEST = new THREE.Color(0xff9a3c);
+const ptView = (() => {
+  const g = new THREE.Group();
+  const mat = (o) => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, side: THREE.DoubleSide }, o));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), mat({ opacity: 0.12 }));
+  const edge = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 64), mat({ opacity: 0.8 }));
+  const fill = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.9, 64, 1, Math.PI / 2, Math.PI * 2), mat({ opacity: 0.85 }));
+  for (const m of [disc, edge, fill]) m.rotation.x = -Math.PI / 2;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 60, 16, 1, true), mat({ opacity: 0.22 }));
+  beam.position.y = 30;
+  g.add(disc, edge, fill, beam);
+  g.visible = false;
+  scene.add(g);
+  return { g, disc, edge, fill, beam };
+})();
+function teamColor(t) { return t === 0 || t === 1 ? new THREE.Color(TEAMS[t].color) : PT_NEUTRAL; }
+function updatePointView(dt) {
+  const pg = match.pg, pt = activePoint();
+  const on = !!pt && (match.running || match.over) && ui.hud.style.display !== 'none';
+  ptView.g.visible = on;
+  ui.ptbar.style.display = on ? 'block' : 'none';
+  ui.ptmark.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  ptView.g.position.set(pt.x, pt.y + 0.04, pt.z);
+  ptView.g.scale.set(pt.r, 1, pt.r);
+  ptView.beam.scale.set(1 / pt.r, 1, 1 / pt.r);
+  const next = pg.state === 'next';
+  const flash = pg.contested && Math.sin(match.time * 12) > 0;
+  const col = flash ? PT_CONTEST : teamColor(pg.team);
+  ptView.edge.material.color.copy(col); ptView.disc.material.color.copy(col); ptView.beam.material.color.copy(col);
+  ptView.fill.material.color.copy(teamColor(pg.team));
+  ptView.edge.material.opacity = next ? 0.3 + 0.3 * Math.abs(Math.sin(match.time * 3)) : 0.85;
+  ptView.beam.material.opacity = next ? 0.1 : 0.22;
+  ptView.fill.geometry.setDrawRange(0, 6 * Math.round(64 * Math.max(0, Math.min(1, pg.prog || 0))));
+  // 上部の状態とゲージ
+  const pct = Math.round((pg.prog || 0) * 100);
+  let label;
+  if (next) label = `次の拠点「${pt.name}」 ・ あと ${Math.ceil(pg.wait)} 秒で有効`;
+  else if (pg.contested) label = `「${pt.name}」 争奪中！`;
+  else if (pg.team === 0 || pg.team === 1) label = `${TEAMS[pg.team].name}チームが「${pt.name}」を確保中 ${pct}%`;
+  else label = `拠点「${pt.name}」 ・ 円の中に入って確保しよう`;
+  ui.ptbar.querySelector('.ptl').textContent = label;
+  const bar = ui.ptbar.querySelector('i');
+  bar.style.width = (next ? 0 : pct) + '%';
+  bar.style.background = pg.team === 0 || pg.team === 1 ? TEAMS[pg.team].color : '#e7e4dc';
+  // 画面上の方向と距離の印（画面の外にあるときは端に出す）
+  const v = new THREE.Vector3(pt.x, pt.y + 2.6, pt.z).project(camera);
+  const W = innerWidth, H = innerHeight;
+  let sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H;
+  const behind = v.z > 1;
+  const off = behind || sx < 60 || sx > W - 60 || sy < 90 || sy > H - 150;
+  let arrow = '';
+  if (off) {
+    // 画面の外：中心を囲む楕円の上に、向きを示す矢印付きで出す（後ろにあるときは向きを反転）
+    let dx = (v.x) * (behind ? -1 : 1), dy = (-v.y) * (behind ? -1 : 1);
+    if (behind) dy = Math.max(Math.abs(dy), 0.6); // 後ろにあるときは下側に出す（左右の向きはそのまま）
+    const a = Math.atan2(dy, dx);
+    sx = W / 2 + Math.cos(a) * W * 0.36; sy = H / 2 + Math.sin(a) * H * 0.32;
+    arrow = `<span class="arr" style="transform:rotate(${(a * 180 / Math.PI).toFixed(0)}deg)">➤</span> `;
+  }
+  const dist = player ? Math.round(Math.hypot(pt.x - player.pos.x, pt.z - player.pos.z)) : 0;
+  const inside = player && player.alive && DA.inZone(pt, { x: player.pos.x, y: player.pos.y, z: player.pos.z });
+  ui.ptmark.style.transform = `translate(${sx.toFixed(0)}px, ${sy.toFixed(0)}px) translate(-50%, -50%)`;
+  ui.ptmark.innerHTML = inside ? '◆ 確保エリアの中' : `${arrow}◆ ${dist}m`;
+  ui.ptmark.style.color = '#' + col.getHexString();
+  ui.ptmark.classList.toggle('off', off);
+}
+// サーバーから届いた拠点の状態を表示用にそのまま使う
+function applyPoint(s) {
+  if (!s || match.mode !== 'point') return;
+  const i = s.i | 0;
+  if (!world.points[i]) return;
+  match.pg = { cur: i, team: s.team === 0 || s.team === 1 ? s.team : -1, prog: +s.prog || 0, state: s.state, wait: +s.wait || 0,
+    scores: Array.isArray(s.scores) ? s.scores.map(v => v | 0) : [0, 0], contested: !!s.contested, target: s.target | 0 };
+}
+function onPointEvents(evs) {
+  for (const e of evs || []) {
+    if (e.type === 'capture') {
+      const ours = player && e.team === player.team;
+      flashMsg(`${TEAMS[e.team].name}チームが拠点を確保！`, 2);
+      addFeed(`<b style="color:${TEAMS[e.team].color}">${TEAMS[e.team].name}チーム</b> が「${esc(e.name || '拠点')}」を確保`);
+      if (ours) { tone(660, 0.12, 'triangle', 0.12); tone(990, 0.2, 'triangle', 0.12, 1, 0.12); }
+      else { tone(300, 0.25, 'square', 0.1, 0.6); }
+    }
+    if (e.type === 'active') { flashMsg('拠点が有効になった', 1.2); tone(520, 0.1, 'triangle', 0.08); }
+    if (e.type === 'win' && !online.on) endMatch(fighters.find(f => f.team === e.team) || player);
+  }
+}
+
 // ---------- オンライン対戦 ----------
 // 自分の動きを 20 回/秒 送り、ほかの人の動きを受け取って表示する。
 // 当たり判定・ダメージ・HP・やられた判定はサーバーが行う。ブラウザは「撃った・振った」を伝え、結果を表示するだけ。
@@ -920,7 +1022,11 @@ function onNetMessage(m) {
       online.room = m.room;
       match.killTarget = m.killTarget;
       match.teams = !!m.teams;
+      match.mode = m.mode === 'point' ? 'point' : 'dm';
+      match.killTarget = match.mode === 'point' ? Infinity : m.killTarget;
+      match.pg = null;
       useMap(m.map === 'town' || m.map === 'office' ? m.map : 'pvp'); // マップはルームを作った人の設定
+      if (m.pg) applyPoint(m.pg);
       if (match.teams) { removeFighterView(player); makeFighterView(player); } // 自分の色をチーム色に
       respawn(player); // チーム戦なら自陣側から出る
       (m.players || []).forEach(addRemote);
@@ -981,6 +1087,7 @@ function onNetMessage(m) {
       if (Array.isArray(m.p)) { player.pos.set(+m.p[0] || 0, +m.p[1] || 0, +m.p[2] || 0); player.vel.set(0, 0, 0); }
       break;
     case 'ping': netSend('pong', { s: m.s }); break;
+    case 'point': applyPoint(m.pg); onPointEvents((m.ev || []).filter(e => e.type !== 'win')); break;
     case 'parried': // 自分の攻撃が弾かれた
       player.staggerT = 0.9; player.swingT = -1; player.dashT = 0;
       sfx.parry(); flashMsg('弾かれた！', 0.7);
@@ -1006,7 +1113,8 @@ function onNetMessage(m) {
       match.over = true; match.running = false;
       if (document.pointerLockElement) document.exitPointerLock();
       const won = match.teams ? m.team === player.team : w === player;
-      const head = match.teams ? `${TEAMS[m.team] ? TEAMS[m.team].name : ''}チームの勝ち` : `${esc(w.name)} の勝ち`;
+      if (m.pg) applyPoint(m.pg);
+      const head = match.teams ? `${TEAMS[m.team] ? TEAMS[m.team].name : ''}チームの勝ち` + (match.mode === 'point' && match.pg ? `（拠点 青 ${match.pg.scores[0]} − ${match.pg.scores[1]} 赤）` : '') : `${esc(w.name)} の勝ち`;
       ui.result.querySelector('.inner').innerHTML = renderBoard(`<h2>${won ? '勝利！' : '敗北'}</h2><p>${head} ・ ${Math.round(m.restartIn / 1000)}秒後に次の試合が始まります</p>`);
       ui.result.style.display = 'flex';
       break;
@@ -1035,7 +1143,7 @@ function connectOnline(opts) {
   let ws;
   try { ws = new WebSocket(url); } catch (e) { netFailed('接続先のアドレスが正しくありません'); return; }
   online.ws = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', room: opts.online.room, name: opts.name, loadout: opts.loadout, shield: opts.shield, killTarget: opts.killTarget, teams: !!opts.teams, map: opts.map }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', room: opts.online.room, name: opts.name, loadout: opts.loadout, shield: opts.shield, killTarget: opts.killTarget, teams: !!opts.teams, map: opts.map, mode: opts.mode, pointTarget: opts.pointTarget }));
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } onNetMessage(m); };
   ws.onclose = () => { if (!online.closing) netFailed(online.error || 'サーバーとの接続が切れました（サーバーが起動しているか、アドレスが正しいか確認してください）'); };
 }
@@ -1064,7 +1172,8 @@ function startMatch(opts) {
   closeOnline();
   practice.on = !!opts.practice; practice.hits = []; practice.last = null;
   useMap(practice.on ? 'range' : opts.map === 'town' || opts.map === 'office' ? opts.map : opts.online ? 'pvp' : 'standard'); // アリーナはオンラインだと遮蔽物の多い版
-  match.teams = !opts.practice && !!opts.teams;
+  match.mode = !opts.practice && opts.mode === 'point' ? 'point' : 'dm';
+  match.teams = !opts.practice && (!!opts.teams || match.mode === 'point');
   player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: match.teams ? TEAMS[0].color : '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
   player.team = 0;
   fighters = [player];
@@ -1085,7 +1194,8 @@ function startMatch(opts) {
   fighters.forEach(makeFighterView);
   buildViewModels();
   fighters.forEach(respawn);
-  match.killTarget = practice.on ? Infinity : opts.killTarget;
+  match.killTarget = practice.on || match.mode === 'point' ? Infinity : opts.killTarget;
+  match.pg = match.mode === 'point' && !opts.online ? DA.createPointGame(world.points, opts.pointTarget || 3) : null;
   match.running = true; match.over = false; match.time = 0;
   if (opts.online) { match.running = false; connectOnline(opts); } // 参加できてから動き出す
   ui.hud.style.display = 'block';
@@ -1094,6 +1204,7 @@ function startMatch(opts) {
   setPaused(false);
   updateSlots();
   if (practice.on) flashMsg('練習場：的を撃ってみよう', 2);
+  else if (match.mode === 'point') flashMsg('拠点を確保せよ', 2);
   else if (!opts.online) flashMsg('ENGAGE', 1.2);
 }
 function setPaused(p) {
@@ -1107,7 +1218,7 @@ function endMatch(winner) {
   match.over = true; match.running = false;
   if (document.pointerLockElement) document.exitPointerLock();
   const won = match.teams ? winner.team === player.team : winner === player;
-  const head = match.teams ? `${TEAMS[winner.team].name}チームの勝ち` : `${esc(winner.name)} の勝ち`;
+  const head = match.teams ? `${TEAMS[winner.team].name}チームの勝ち` + (match.mode === 'point' && match.pg ? `（拠点 青 ${match.pg.scores[0]} − ${match.pg.scores[1]} 赤）` : '') : `${esc(winner.name)} の勝ち`;
   ui.result.querySelector('.inner').innerHTML = renderBoard(`<h2>${won ? '勝利！' : '敗北'}</h2><p>${head}</p>`);
   ui.result.style.display = 'flex';
 }
@@ -1155,6 +1266,10 @@ function update(dt) {
     if (d < min && d > 1e-4) { const push = (min - d) / 2; a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; b.pos.x += dx / d * push; b.pos.z += dz / d * push; }
   }
   updateProjectiles(dt);
+  if (match.mode === 'point' && match.pg && !online.on) {
+    const evs = DA.stepPoint(match.pg, fighters.map(f => ({ team: f.team, alive: f.alive, x: f.pos.x, y: f.pos.y, z: f.pos.z })), dt);
+    onPointEvents(evs);
+  }
   if (online.on) { online.sendT -= dt; if (online.sendT <= 0) { online.sendT = 0.05; sendState(); } }
 }
 function updateEffects(dt) {
@@ -1180,6 +1295,7 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (match.running && !match.paused) update(dt);
   if (online.on) updateRemotes(dt);
+  updatePointView(dt);
   if (player && (match.running || match.over) && ui.hud.style.display !== 'none') {
     fighters.forEach(f => poseFighter(f, dt));
     // カメラ

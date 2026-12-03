@@ -103,7 +103,14 @@ function buildMap(variant) {
     ];
     for (const [x, z, w, d, h, c] of COVER) for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(sx * x, sz * z, w, d, h, c);
   }
-  return { ARENA, boxes, ramps, variant: variant || 'standard' };
+  // 拠点確保の拠点の候補（両チームから同じ距離になるよう、中心線 x=0 の上）
+  const points = [
+    { name: '広場（北）', x: 0, y: 2.4, z: -5.5, r: 3.5 }, { name: '広場（南）', x: 0, y: 2.4, z: 5.5, r: 3.5 },
+    { name: '塔の上', x: 0, y: 5.4, z: 0, r: 2.6 },
+    { name: '北の尾根', x: 0, y: 1.8, z: -26, r: 3.5 }, { name: '南の尾根', x: 0, y: 1.8, z: 26, r: 3.5 },
+    { name: '北の外周', x: 0, y: 0, z: -48, r: 4 }, { name: '南の外周', x: 0, y: 0, z: 48, r: 4 },
+  ];
+  return { ARENA, boxes, ramps, variant: variant || 'standard', points };
 }
 
 function buildRange() {
@@ -225,7 +232,12 @@ function buildTown() {
   // 左上の区画を、前後左右の4か所へ写す（箱は軸にそろっているので位置を反転するだけ）
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     for (const b of q) boxes.push(Object.assign({}, b, { x: sx < 0 ? b.x : -b.x, z: sz < 0 ? b.z : -b.z }));
-  return { ARENA, boxes, ramps, variant: 'town' };
+  const points = [
+    { name: '交差点', x: 0, y: 0, z: 0, r: 4 },
+    { name: '北の大通り', x: 0, y: 0, z: -20, r: 4 }, { name: '南の大通り', x: 0, y: 0, z: 20, r: 4 },
+    { name: '北の端', x: 0, y: 0, z: -44, r: 4 }, { name: '南の端', x: 0, y: 0, z: 44, r: 4 },
+  ];
+  return { ARENA, boxes, ramps, variant: 'town', points };
 }
 
 // ---------- オフィスビル（屋内戦）：中央に3階建て＋屋上のビル ----------
@@ -399,7 +411,14 @@ function buildOffice() {
 
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     for (const b of q) boxes.push(Object.assign({}, b, { x: sx < 0 ? b.x : -b.x, z: sz < 0 ? b.z : -b.z }));
-  return { ARENA, boxes, ramps, variant: 'office', floors: L.concat([ROOF]), spawns };
+  const points = [
+    { name: '1階ロビー', x: 0, y: 0, z: -8.5, r: 4 }, { name: '1階ロビー（南）', x: 0, y: 0, z: 8.5, r: 4 },
+    { name: '2階オフィス', x: 0, y: L[1], z: 0, r: 4 },
+    { name: '3階ホール', x: 0, y: L[2], z: 0, r: 3.5 },
+    { name: '屋上', x: 0, y: ROOF, z: -8, r: 4 },
+    { name: '北の広場', x: 0, y: 0, z: -24, r: 4 }, { name: '南の広場', x: 0, y: 0, z: 24, r: 4 },
+  ];
+  return { ARENA, boxes, ramps, variant: 'office', floors: L.concat([ROOF]), spawns, points };
 }
 
 // ---------- 当たり判定 ----------

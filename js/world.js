@@ -215,7 +215,7 @@ function createWorld(scene, renderer, variant) {
     root.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
   }
 
-  return { ARENA, variant: map.variant, colliders, ramps, floor, pushOut, groundAt, ceilingAt, segHit, pickSpawn, clearAt, findPath, randomWalkable, dispose };
+  return { ARENA, variant: map.variant, points: map.points || [], colliders, ramps, floor, pushOut, groundAt, ceilingAt, segHit, pickSpawn, clearAt, findPath, randomWalkable, dispose };
 }
 
 DA.createWorld = createWorld;

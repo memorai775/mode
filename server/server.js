@@ -11,6 +11,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const W = require('../js/weapons.js');
 const M = require('../js/map.js');
+const R = require('../js/rules.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = path.join(__dirname, '..');
@@ -26,7 +27,8 @@ const COLORS = ['#5a8fc8', '#b8504a', '#c69a3e', '#6f9a5e', '#8a78ae', '#c47a3c'
 const TEAM_COLORS = ['#4f86c6', '#c0504a'];
 
 // マップ：アリーナ（オンラインは遮蔽物の多い版）か市街地。ルームを作った人が選ぶ
-const COLS = { arena: M.createCollision(M.buildMap('pvp')), town: M.createCollision(M.buildMap('town')), office: M.createCollision(M.buildMap('office')) };
+const MAPS = { arena: M.buildMap('pvp'), town: M.buildMap('town'), office: M.buildMap('office') };
+const COLS = { arena: M.createCollision(MAPS.arena), town: M.createCollision(MAPS.town), office: M.createCollision(MAPS.office) };
 // 開発中のテスト用：1 にすると瞬間移動の検査を止める（本番では使わない）
 const DEV_TELEPORT = process.env.DEV_TELEPORT === '1';
 const now = () => Date.now();
@@ -37,7 +39,7 @@ const server = http.createServer((req, res) => {
   let url = decodeURIComponent((req.url || '/').split('?')[0]);
   if (url === '/healthz') { res.writeHead(200); res.end('ok'); return; }
   if (url === '/') url = '/index.html';
-  const ok = url === '/index.html' || /^\/js\/[a-z]+\.js$/.test(url);
+  const ok = url === '/index.html' || /^\/js\/[a-z]+\.js$/.test(url); // js/rules.js も含む
   if (!ok) { res.writeHead(404); res.end('not found'); return; }
   fs.readFile(path.join(ROOT, url), (err, data) => {
     if (err) { res.writeHead(404); res.end('not found'); return; }
@@ -69,7 +71,10 @@ let nextId = 1;
 function getRoom(name, opts) {
   if (!rooms.has(name)) {
     const map = COLS[opts.map] ? opts.map : 'arena';
-    rooms.set(name, { name, map, col: COLS[map], players: new Map(), killTarget: Math.max(1, Math.min(50, opts.killTarget | 0 || 15)), teams: !!opts.teams,
+    const mode = opts.mode === 'point' ? 'point' : 'dm';
+    const pointTarget = Math.max(1, Math.min(9, opts.pointTarget | 0 || 3));
+    rooms.set(name, { name, map, col: COLS[map], players: new Map(), killTarget: Math.max(1, Math.min(50, opts.killTarget | 0 || 15)),
+      teams: !!opts.teams || mode === 'point', mode, pointTarget, pg: mode === 'point' ? R.createPointGame(MAPS[map].points, pointTarget) : null, pgSentAt: 0,
       ended: false, restartTimer: null, projectiles: [], strikes: [] });
   }
   return rooms.get(name);
@@ -147,17 +152,18 @@ function killPlayer(room, v, a, how, weaponName) {
   v.alive = false; v.hp = 0; v.deadAt = now(); v.deaths++;
   if (a && a !== v) a.kills++;
   broadcast(room, { t: 'kill', victim: v.id, killer: a ? a.id : null, how, weapon: weaponName || '', scores: scores(room) });
-  if (room.ended || !a) return;
+  if (room.ended || !a || room.mode === 'point') return; // 拠点確保は拠点で決着する
   const done = room.teams ? teamScore(room, a.team) >= room.killTarget : a.kills >= room.killTarget;
   if (done) endMatch(room, a);
 }
 function endMatch(room, winner) {
   room.ended = true;
   room.projectiles.length = 0; room.strikes.length = 0;
-  broadcast(room, { t: 'end', winner: winner.id, team: winner.team, scores: scores(room), restartIn: RESTART_DELAY });
+  broadcast(room, { t: 'end', winner: winner.id, team: winner.team, scores: scores(room), restartIn: RESTART_DELAY, pg: room.pg ? R.pointSnapshot(room.pg) : null });
   room.restartTimer = setTimeout(() => {
     room.ended = false;
     for (const p of room.players.values()) { p.kills = 0; p.deaths = 0; p.hp = MAX_HP; p.alive = false; p.deadAt = 0; }
+    if (room.mode === 'point') room.pg = R.createPointGame(MAPS[room.map].points, room.pointTarget);
     broadcast(room, { t: 'restart', scores: scores(room) });
   }, RESTART_DELAY);
 }
@@ -233,6 +239,16 @@ setInterval(() => {
       p.x = bx; p.y = by; p.z = bz;
       p.life -= dt;
       if (p.life <= 0) room.projectiles.splice(i, 1);
+    }
+    // 拠点確保：サーバーが確保ゲージを計算し、1秒に5回配る
+    if (room.pg) {
+      const evs = R.stepPoint(room.pg, [...room.players.values()].map(p => ({ team: p.team, alive: p.alive, x: p.pos.x, y: p.pos.y, z: p.pos.z })), dt);
+      if (evs.length || t - room.pgSentAt > 200) { room.pgSentAt = t; broadcast(room, { t: 'point', pg: R.pointSnapshot(room.pg), ev: evs }); }
+      const win = evs.find(e => e.type === 'win');
+      if (win) {
+        const w = [...room.players.values()].find(p => p.team === win.team);
+        if (w) endMatch(room, w);
+      }
     }
     // 突進・自然回復
     for (const a of room.players.values()) {
@@ -348,7 +364,7 @@ wss.on('connection', ws => {
     if (!me) {
       if (m.t !== 'hello') return;
       const roomName = clean(m.room, 20) || 'room1';
-      room = getRoom(roomName, { killTarget: m.killTarget, teams: m.teams, map: m.map });
+      room = getRoom(roomName, { killTarget: m.killTarget, teams: m.teams, map: m.map, mode: m.mode, pointTarget: m.pointTarget });
       if (room.players.size >= MAX_PLAYERS) { ws.send(JSON.stringify({ t: 'error', msg: 'このルームは満員です（最大8人）' })); ws.close(); return; }
       const others = [...room.players.values()];
       const used = new Set(others.map(p => p.color));
@@ -369,7 +385,7 @@ wss.on('connection', ws => {
       me.shield = me.shieldType === 'none' ? null : W.SHIELDS[me.shieldType];
       me.ammo = me.weapons.map(w => w.mag || 0);
       room.players.set(me.id, me);
-      ws.send(JSON.stringify({ t: 'welcome', id: me.id, color: me.color, team: me.team, teams: room.teams, map: room.map, room: room.name, killTarget: room.killTarget,
+      ws.send(JSON.stringify({ t: 'welcome', id: me.id, color: me.color, team: me.team, teams: room.teams, mode: room.mode, pg: room.pg ? R.pointSnapshot(room.pg) : null, map: room.map, room: room.name, killTarget: room.killTarget,
         ended: room.ended, players: others.map(publicInfo) }));
       broadcast(room, { t: 'join', player: publicInfo(me) }, me.id);
       console.log(`[${room.name}] ${me.name} が参加（${room.players.size}人${room.teams ? '・チーム' + (team ? '赤' : '青') : ''}）`);

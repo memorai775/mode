@@ -53,6 +53,13 @@
   #dmg { position:absolute; inset:0; background:radial-gradient(ellipse at center, transparent 45%, rgba(150,20,20,.6)); opacity:0; transition:opacity .25s; }
   #scoreTop { left:50%; top:14px; transform:translateX(-50%); white-space:nowrap; border-left:0; border-bottom:2px solid var(--accent); }
   #scoreTop b { font-size:20px; color:var(--accent); }
+  #ptbar { position:absolute; left:50%; top:64px; transform:translateX(-50%); width:min(420px, 80vw); display:none; text-align:center; }
+  #ptbar .ptl { font-size:13px; color:#f2efe6; text-shadow:0 1px 3px rgba(0,0,0,.8); margin-bottom:4px; }
+  #ptbar .ptt { height:7px; background:rgba(18,20,23,.7); border:1px solid rgba(255,255,255,.15); }
+  #ptbar .ptt i { display:block; height:100%; width:0; transition:width .15s; }
+  #ptmark { position:absolute; left:0; top:0; display:none; font-family:"Barlow Condensed","Noto Sans JP",sans-serif; font-size:16px; font-weight:700; white-space:nowrap; text-shadow:0 1px 3px rgba(0,0,0,.9); }
+  #ptmark.off { font-size:14px; opacity:.9; }
+  #ptmark .arr { display:inline-block; }
   #feed { position:absolute; right:16px; top:14px; display:flex; flex-direction:column; gap:3px; align-items:flex-end; font-size:13px; }
   #feed div { background:rgba(18,20,23,.74); padding:4px 10px; border-radius:2px; }
   #hpPanel { left:16px; bottom:16px; width:250px; }
@@ -144,6 +151,7 @@
   .skl span { color:var(--dim); font-size:12px; }
   .skl em { grid-column:2 / -1; font-style:normal; color:var(--accent); font-size:12px; }
   #settings { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+  #settings.pointrule .kls, #settings:not(.pointrule) .pts { display:none; }
   #settings.online .bot, #settings:not(.online) .onl, #settings.practice .bot, #settings.practice .match, #settings:not(.practice) .prc { display:none; }
   #onlineNote, #practiceNote { grid-column:1/-1; font-size:12px; color:var(--dim); margin:0; }
   #settings label { font-size:12px; color:var(--dim); display:flex; flex-direction:column; gap:4px; }
@@ -169,6 +177,8 @@
   <div id="reticle"></div>
   <div id="hitmark"></div>
   <div id="scoreTop" class="panel"></div>
+  <div id="ptbar"><div class="ptl"></div><div class="ptt"><i></i></div></div>
+  <div id="ptmark"></div>
   <div id="feed"></div>
   <div id="msg"></div>
   <div id="death"></div>
@@ -221,11 +231,12 @@
         <label>対戦の種類<select id="mode"><option value="bots">ボット戦</option><option value="online">オンライン対戦</option><option value="practice">練習場（試し打ち）</option></select></label>
         <label>名前<input id="pname" maxlength="10"></label>
         <label class="match">マップ<select id="map"><option value="arena">アリーナ</option><option value="town">市街地</option><option value="office">オフィスビル（屋内戦）</option></select></label>
-        <label class="match">ルール<select id="rule"><option value="ffa">個人戦</option><option value="team">チーム戦（青・赤）</option></select></label>
+        <label class="match">ルール<select id="rule"><option value="ffa">個人戦</option><option value="team">チーム戦（青・赤）</option><option value="point">拠点確保（青・赤）</option></select></label>
         <label class="onl">サーバー<input id="server" placeholder="例：192.168.0.10:3000" spellcheck="false"></label>
         <label class="onl">ルーム名<input id="room" maxlength="20" spellcheck="false"></label>
         <label class="bot">ボットの数<select id="bots"><option value="1">1</option><option value="3">3</option><option value="5">5</option><option value="7">7</option></select></label>
-        <label class="match">勝利キル数<select id="kills"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="25">25</option></select></label>
+        <label class="match pts">勝利ポイント<select id="ptTarget"><option value="1">1</option><option value="3">3</option><option value="5">5</option></select></label>
+        <label class="match kls">勝利キル数<select id="kills"><option value="5">5</option><option value="10">10</option><option value="15">15</option><option value="25">25</option></select></label>
         <label class="bot">ボットの強さ<select id="diff"><option value="easy">やさしい</option><option value="normal">ふつう</option><option value="hard">つよい</option></select></label>
         <p class="prc" id="practiceNote">動かない的・左右や前後に動く的・跳ねる的・ガードする剣士・シールドを張る的を撃って、武器の感触やダメージを確かめられます。的は倒しても1.5秒で復活します。武器を変えるときは Esc →「試合をやめて武器を変える」。</p>
         <p id="onlineNote" class="onl">同じサーバー・同じルーム名の人どうしで対戦します（最大8人）。マップ・ルール・勝利キル数は、ルームを最初に作った人の設定になります。チーム戦の勝利キル数はチームの合計です。</p>
@@ -246,6 +257,7 @@
 <script src="js/weapons.js"></script>
 <script src="js/models.js"></script>
 <script src="js/map.js"></script>
+<script src="js/rules.js"></script>
 <script src="js/world.js"></script>
 <script src="js/fighter.js"></script>
 <script src="js/ai.js"></script>

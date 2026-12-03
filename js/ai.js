@@ -87,12 +87,21 @@ function think(bot, game, dt) {
   let desiredYaw = bot.yaw, desiredPitch = 0;
   B.wantMove = true;
 
-  if (!t) {
+  // 拠点確保：近くで敵と戦っていないときは拠点へ向かう（見えている敵は撃ちながら）
+  const goal = game.pointGoal;
+  let goPoint = false;
+  if (goal) {
+    const td = t ? Math.hypot(t.pos.x - bot.pos.x, t.pos.z - bot.pos.z) : Infinity;
+    const engaged = t && td < (bot.weapon.kind === 'melee' ? 9 : 18) && hasLOS(game, bot, t);
+    goPoint = !engaged;
+  }
+
+  if (!t && !goPoint) {
     // 標的なし：うろつく
     if (!B.wander || B.wander.distanceTo(bot.pos) < 2) B.wander = game.world.randomWalkable();
     const y = followPath(bot, B, game, B.wander, dt, inp);
     if (y == null) B.wander = null; else { desiredYaw = y; navigating = true; }
-  } else {
+  } else if (t) {
     const dx = t.pos.x - bot.pos.x, dz = t.pos.z - bot.pos.z;
     const dist = Math.hypot(dx, dz);
     const dy = t.pos.y - bot.pos.y;
@@ -121,7 +130,7 @@ function think(bot, game, dt) {
     if (B.strafeT <= 0) { B.strafeT = 0.8 + Math.random() * 1.5; if (Math.random() < 0.5) B.strafe *= -1; }
 
     // 見えない・高さが違う（近接）・引っかかった → 経路探索で近づく
-    const needNav = B.forceNavT > 0 || !los || (w.kind === 'melee' && Math.abs(dy) > 1.2);
+    const needNav = !goPoint && (B.forceNavT > 0 || !los || (w.kind === 'melee' && Math.abs(dy) > 1.2));
     if (needNav) {
       const y = followPath(bot, B, game, t.pos, dt, inp);
       if (y != null) { navigating = true; if (!los) desiredYaw = y; }
@@ -179,6 +188,16 @@ function think(bot, game, dt) {
         if (dy > 1.5 && dy < 4.5 && dist < 6 && Math.random() < p * 6) { inp.skill = 'leap'; inp.mz = 1; }
         else if (threat && !inp.alt && t.weapon.kind === 'gun' && Math.random() < p * 2) inp.skill = 'leap';
       }
+    }
+  }
+  if (goPoint) {
+    const inside = Math.hypot(goal.x - bot.pos.x, goal.z - bot.pos.z) < goal.r * 0.75 && Math.abs(goal.y - bot.pos.y) < 1.5;
+    if (inside) { inp.mz = 0; inp.mx = B.strafe * 0.4; inp.sprint = false; navigating = false; } // 円の中で左右に動いて守る
+    else {
+      B.goalV = B.goalV || new THREE.Vector3();
+      B.goalV.set(goal.x, goal.y, goal.z);
+      const y = followPath(bot, B, game, B.goalV, dt, inp);
+      if (y != null) { navigating = true; if (!t || B.seenT <= 0) desiredYaw = y; }
     }
   }
   B.wasNav = navigating;
