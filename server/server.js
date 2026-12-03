@@ -27,8 +27,8 @@ const COLORS = ['#5a8fc8', '#b8504a', '#c69a3e', '#6f9a5e', '#8a78ae', '#c47a3c'
 const TEAM_COLORS = ['#4f86c6', '#c0504a'];
 
 // マップ：アリーナ（オンラインは遮蔽物の多い版）か市街地。ルームを作った人が選ぶ
-const MAPS = { arena: M.buildMap('pvp'), town: M.buildMap('town'), office: M.buildMap('office') };
-const COLS = { arena: M.createCollision(MAPS.arena), town: M.createCollision(MAPS.town), office: M.createCollision(MAPS.office) };
+const MAPS = { arena: M.buildMap('pvp'), town: M.buildMap('town'), office: M.buildMap('office'), front: M.buildMap('front') };
+const COLS = { arena: M.createCollision(MAPS.arena), town: M.createCollision(MAPS.town), office: M.createCollision(MAPS.office), front: M.createCollision(MAPS.front) };
 // 開発中のテスト用：1 にすると瞬間移動の検査を止める（本番では使わない）
 const DEV_TELEPORT = process.env.DEV_TELEPORT === '1';
 const now = () => Date.now();

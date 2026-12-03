@@ -18,6 +18,7 @@ function buildMap(variant) {
   if (variant === 'range') return buildRange();
   if (variant === 'town') return buildTown();
   if (variant === 'office') return buildOffice();
+  if (variant === 'front') return buildFront();
   const boxes = [];  // {x,z,w,d,h,color}
   const ramps = [];  // {x,z,axis,len,wid,h0,h1,color}  axis 方向に長さ len。座標が小さい側の高さ h0、大きい側 h1
   const addBox = (x, z, w, d, h, color) => boxes.push({ x, z, w, d, h, color });
@@ -421,6 +422,112 @@ function buildOffice() {
   return { ARENA, boxes, ramps, variant: 'office', floors: L.concat([ROOF]), spawns, points };
 }
 
+// ---------- 前線基地（拠点確保向け）：西に青の基地、東に赤の基地、真ん中の列に拠点5か所 ----------
+function buildFront() {
+  const boxes = [], ramps = [];
+  const T = 0.3;
+  const C = { wall: 0x8f8f89, base: 0x6b6a63, roof: 0x4c5560, bld: 0x9c8f7e, bridge: 0x76746c, ramp: 0x84837b, rail: 0x4d504f,
+              half: 0x8a877d, crate: 0x7a6a52, rust: 0x7f5640, olive: 0x59664f, steel: 0x6c7480, plant: 0x6a6658, blue: 0x4f6f96, red: 0x8f4f4a };
+  const add = (arr, x, z, w, d, h, color, y0) => arr.push({ x, z, w, d, h, color, y0: y0 || 0 });
+  // 壁を開口部（ドア・窓）を避けて並べる
+  function side(arr, axis, fixed, from, to, y0, H, color, ops) {
+    const cuts = ops.map(o => ({ a: (from + to) / 2 + o.at - o.w / 2, b: (from + to) / 2 + o.at + o.w / 2, t: o.t })).sort((p, r) => p.a - r.a);
+    let cur = from;
+    const seg = (a, b, yy, hh) => {
+      if (b - a <= 0.05 || hh <= 0.01) return;
+      if (axis === 'x') add(arr, (a + b) / 2, fixed, b - a, T, hh, color, yy); else add(arr, fixed, (a + b) / 2, T, b - a, hh, color, yy);
+    };
+    for (const c of cuts) {
+      seg(cur, c.a, y0, H);
+      if (c.t === 'door') seg(c.a, c.b, y0 + 2.4, H - 2.4);
+      else { seg(c.a, c.b, y0, 1.0); seg(c.a, c.b, y0 + 2.1, H - 2.1); }
+      cur = c.b;
+    }
+    seg(cur, to, y0, H);
+  }
+  const D = (at, w) => ({ t: 'door', at, w: w || 2.4 }), Wn = at => ({ t: 'win', at, w: 1.6 });
+
+  // 外壁
+  add(boxes, 0, -ARENA, ARENA * 2 + 2, 2, 8, C.wall);
+  add(boxes, 0, ARENA, ARENA * 2 + 2, 2, 8, C.wall);
+  add(boxes, -ARENA, 0, 2, ARENA * 2, 8, C.wall);
+  add(boxes, ARENA, 0, 2, ARENA * 2, 8, C.wall);
+
+  // ---- 真ん中の列（x=0）：北半分を作って南へ写す ----
+  const n = [];
+  // 北の建物（拠点・屋内）：東西と南（中央側）にドア、北に窓
+  const bz = -38, bw = 14, bd = 10, BH = 3.2;
+  side(n, 'x', bz - bd / 2 + T / 2, -bw / 2, bw / 2, 0, BH, C.bld, [Wn(-4), Wn(4)]);
+  side(n, 'x', bz + bd / 2 - T / 2, -bw / 2, bw / 2, 0, BH, C.bld, [D(0, 3), Wn(-4.5), Wn(4.5)]);
+  side(n, 'z', -bw / 2 + T / 2, bz - bd / 2 + T, bz + bd / 2 - T, 0, BH, C.bld, [D(0)]);
+  side(n, 'z', bw / 2 - T / 2, bz - bd / 2 + T, bz + bd / 2 - T, 0, BH, C.bld, [D(0)]);
+  add(n, 0, bz, bw + 0.4, bd + 0.4, 0.3, C.roof, BH);
+  add(n, -4.5, bz - 2.5, 1.6, 1.2, 1.1, C.crate); add(n, 4.5, bz - 2.5, 1.6, 1.2, 1.1, C.crate); // 中の木箱
+  // 北の陸橋（拠点・高さ4）：東西から坂で上がる。下はくぐれる
+  const LZ = -18, LH = 4.0;
+  add(n, 0, LZ, 10, 4.4, 0.3, C.bridge, LH - 0.3);
+  for (const sz of [-1, 1]) add(n, 0, LZ + sz * 2.1, 10, 0.2, 1.0, C.rail, LH);      // 手すり（南北）
+  for (const sx of [-1, 1]) add(n, sx * 3.5, LZ, 0.8, 0.8, LH - 0.3, C.bridge);      // 柱
+  ramps.push({ x: -11, z: LZ, axis: 'x', len: 12, wid: 4.4, h0: 0, h1: LH, color: C.ramp });
+  ramps.push({ x: 11, z: LZ, axis: 'x', len: 12, wid: 4.4, h0: LH, h1: 0, color: C.ramp });
+  // 建物と陸橋のあいだの遮蔽物
+  add(n, -3, -28, 2.4, 0.7, 1.3, C.half); add(n, 3, -28, 2.4, 0.7, 1.3, C.half);
+  for (const b of n) { boxes.push(b); boxes.push(Object.assign({}, b, { z: -b.z })); }
+  for (const r of ramps.slice()) ramps.push(Object.assign({}, r, { z: -r.z }));
+
+  // 中央広場（拠点）：低い壁の輪（出入口は4つ）と四隅の植え込み
+  for (const [x, z, w, d] of [[-5, -7.5, 5, 0.6], [5, -7.5, 5, 0.6], [-5, 7.5, 5, 0.6], [5, 7.5, 5, 0.6],
+                              [-7.5, -5, 0.6, 5], [-7.5, 5, 0.6, 5], [7.5, -5, 0.6, 5], [7.5, 5, 0.6, 5]]) add(boxes, x, z, w, d, 1.2, C.half);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(boxes, sx * 5, sz * 5, 1.2, 1.2, 0.9, C.plant);
+
+  // ---- 西側（青）を作って東側（赤）へ写す ----
+  const q = [], qColor = [];
+  // 基地：屋根付き。前（東）の壁に出口3つ、中に旗の色の柱
+  const X0 = -55, X1 = -42, Z = 12, HB = 3.4;
+  side(q, 'x', -Z + T / 2, X0, X1, 0, HB, C.base, [Wn(2)]);
+  side(q, 'x', Z - T / 2, X0, X1, 0, HB, C.base, [Wn(2)]);
+  side(q, 'z', X1 - T / 2, -Z + T, Z - T, 0, HB, C.base, [D(-7, 3), D(0, 3), D(7, 3)]);
+  add(q, (X0 + X1) / 2, 0, X1 - X0, Z * 2, 0.3, C.roof, HB);
+  qColor.push(q.length); add(q, -54, 0, 0.6, 3, 3.0, C.blue);           // チームの色の柱（赤側で色を変える）
+  // 基地の前の遮蔽物
+  add(q, -36, 0, 0.8, 6, 2.4, C.steel);
+  add(q, -37, -9, 3, 0.7, 1.3, C.half); add(q, -37, 9, 3, 0.7, 1.3, C.half);
+  // 北・南へのルート：コンテナ・木箱・低い壁・小屋
+  for (const sz of [-1, 1]) {
+    add(q, -30, sz * 26, 6.5, 2.6, 2.6, sz < 0 ? C.rust : C.olive);
+    add(q, -22, sz * 9, 2.2, 2.2, 1.4, C.crate); add(q, -21.4, sz * 9.6, 1.3, 1.3, 2.6, C.crate);
+    add(q, -15, sz * 30, 0.7, 4, 1.3, C.half);
+    add(q, -26, sz * 40, 2.6, 6.5, 2.6, C.steel);
+    add(q, -16, sz * 46, 3, 3, 1.6, C.crate);
+    add(q, -40, sz * 22, 4, 0.7, 1.3, C.half);
+    // 小屋（ドアは中央側）
+    const hx = -38, hz = sz * 44, hw = 6, hd = 5;
+    side(q, 'x', hz - hd / 2 + T / 2, hx - hw / 2, hx + hw / 2, 0, 3.0, C.bld, sz < 0 ? [] : [D(0)]);
+    side(q, 'x', hz + hd / 2 - T / 2, hx - hw / 2, hx + hw / 2, 0, 3.0, C.bld, sz < 0 ? [D(0)] : []);
+    side(q, 'z', hx - hw / 2 + T / 2, hz - hd / 2 + T, hz + hd / 2 - T, 0, 3.0, C.bld, [Wn(0)]);
+    side(q, 'z', hx + hw / 2 - T / 2, hz - hd / 2 + T, hz + hd / 2 - T, 0, 3.0, C.bld, [D(0)]);
+    add(q, hx, hz, hw + 0.4, hd + 0.4, 0.3, C.roof, 3.0);
+  }
+  add(q, -18, 0, 0.7, 3.5, 1.3, C.half);                                     // 中央広場の手前
+  q.forEach((b, i) => {
+    boxes.push(b);
+    const m = Object.assign({}, b, { x: -b.x });
+    if (qColor.includes(i)) m.color = C.red;
+    boxes.push(m);
+  });
+
+  // 出現地点：基地の中と、少し前に出た2か所（このマップはここだけ）
+  const spawnQ = [[-50, 0, -8], [-50, 0, -4], [-50, 0, 0], [-50, 0, 4], [-50, 0, 8], [-46, 0, -6], [-46, 0, 6], [-38, 0, -44], [-38, 0, 44]];
+  const spawns = [];
+  for (const [x, y, z] of spawnQ) { spawns.push({ x, y, z }); spawns.push({ x: -x, y, z }); }
+  const points = [
+    { name: '中央広場', x: 0, y: 0, z: 0, r: 4.5 },
+    { name: '北の陸橋', x: 0, y: LH, z: LZ, r: 3.5 }, { name: '南の陸橋', x: 0, y: LH, z: -LZ, r: 3.5 },
+    { name: '北の建物', x: 0, y: 0, z: bz, r: 4 }, { name: '南の建物', x: 0, y: 0, z: -bz, r: 4 },
+  ];
+  return { ARENA, boxes, ramps, variant: 'front', spawns, spawnsOnly: true, points };
+}
+
 // ---------- 当たり判定 ----------
 function createCollision(map) {
   const colliders = map.boxes.map(b => ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2, bottom: b.y0 || 0, top: (b.y0 || 0) + b.h }));
@@ -576,7 +683,7 @@ function segCylinder(ax, ay, az, bx, by, bz, px, py, pz, radius, height) {
 }
 
 // 出現地点：外周の2つの輪の上。チーム戦では x<0 がチーム0、x>0 がチーム1
-function spawnPoints(col, rand, extra) {
+function spawnPoints(col, rand, extra, onlyExtra) {
   rand = rand || Math.random;
   const pts = [];
   for (const e of extra || []) {
@@ -586,6 +693,7 @@ function spawnPoints(col, rand, extra) {
     const ok = hs.some(h => Math.abs(h - e.y) < 0.05) && Math.hypot(p.x - e.x, p.z - e.z) < 1e-6 && col.ceilingAt(e.x, e.z, 0.4, e.y) > e.y + 1.9;
     if (ok) pts.push({ x: e.x, y: e.y, z: e.z, indoor: true });
   }
+  if (onlyExtra && pts.length) return pts; // マップが出現地点を決めているときはそれだけを使う
   for (let a = 0; a < 24; a++) {
     const ang = (a / 24) * Math.PI * 2, r = a % 2 ? 47 : 33;
     let x = Math.cos(ang) * r, z = Math.sin(ang) * r;

@@ -91,7 +91,7 @@ function createWorld(scene, renderer, variant) {
 
   // ---------- 出現地点（チーム戦では左右に分かれる） ----------
   // 出現地点：外周＋マップが用意した屋内の点（オフィスビルだけ）
-  const spawns = DA.spawnPoints(col, null, map.spawns).map(p => new THREE.Vector3(p.x, p.y || 0, p.z));
+  const spawns = DA.spawnPoints(col, null, map.spawns, map.spawnsOnly).map(p => new THREE.Vector3(p.x, p.y || 0, p.z));
   // 敵から遠い候補の上位3割の中からランダムに選ぶ（毎回同じ場所や、奥まった場所ばかりにならないように）
   function pickSpawn(others, team) {
     const list = team === 0 || team === 1 ? spawns.filter(s => (team === 0 ? s.x < -5 : s.x > 5)) : spawns;

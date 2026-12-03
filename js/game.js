@@ -1025,7 +1025,7 @@ function onNetMessage(m) {
       match.mode = m.mode === 'point' ? 'point' : 'dm';
       match.killTarget = match.mode === 'point' ? Infinity : m.killTarget;
       match.pg = null;
-      useMap(m.map === 'town' || m.map === 'office' ? m.map : 'pvp'); // マップはルームを作った人の設定
+      useMap(['town', 'office', 'front'].includes(m.map) ? m.map : 'pvp'); // マップはルームを作った人の設定
       if (m.pg) applyPoint(m.pg);
       if (match.teams) { removeFighterView(player); makeFighterView(player); } // 自分の色をチーム色に
       respawn(player); // チーム戦なら自陣側から出る
@@ -1171,7 +1171,7 @@ function startMatch(opts) {
 
   closeOnline();
   practice.on = !!opts.practice; practice.hits = []; practice.last = null;
-  useMap(practice.on ? 'range' : opts.map === 'town' || opts.map === 'office' ? opts.map : opts.online ? 'pvp' : 'standard'); // アリーナはオンラインだと遮蔽物の多い版
+  useMap(practice.on ? 'range' : ['town', 'office', 'front'].includes(opts.map) ? opts.map : opts.online ? 'pvp' : 'standard'); // アリーナはオンラインだと遮蔽物の多い版
   match.mode = !opts.practice && opts.mode === 'point' ? 'point' : 'dm';
   match.teams = !opts.practice && (!!opts.teams || match.mode === 'point');
   player = new DA.Fighter({ id: 0, name: opts.name || 'あなた', color: match.teams ? TEAMS[0].color : '#5a8fc8', loadout: opts.loadout, shield: opts.shield });
@@ -1249,12 +1249,20 @@ const clock = new THREE.Clock();
 let shake = 0, camY = 0, fovKick = 0;
 function update(dt) {
   match.time += dt;
+  // 1) 全員の入力を同じ瞬間の状態から決める（順番による有利・不利をなくす）
+  const acts = [];
   for (const f of fighters) {
     if (f.isRemote) continue;
     if (online.on) f.regenT = -1e9; // 対人戦の自然回復はサーバーが行う
     if (!f.alive) { f.respawnT -= dt; if (f.respawnT <= 0) respawn(f); continue; }
     if (f.isDummy) { updateDummy(f, dt); continue; }
     const inp = f === player ? playerInput() : DA.AI.think(f, hooks, dt);
+    acts.push([f, Object.assign({}, inp)]); // ボットの入力は使い回されるので写しておく
+  }
+  // 2) 決めた入力で全員を動かす。動かす順番は毎回入れ替える
+  if (acts.length > 1 && (match.frame = (match.frame || 0) + 1) % 2) acts.reverse();
+  for (const [f, inp] of acts) {
+    if (!f.alive) continue;
     f.step(dt, inp, hooks);
     if (match.over) return;
   }
