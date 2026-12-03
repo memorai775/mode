@@ -14,7 +14,7 @@ function load() {
       return s;
     }
   } catch (_) {}
-  return { pointTarget: 3, map: 'arena', rule: 'ffa', loadout: DA.defaultLoadout(), shield: 'none', name: 'あなた', bots: 5, killTarget: 15, difficulty: 'normal', mode: 'bots', server: '', room: 'room1' };
+  return { pointTarget: 5, map: 'arena', rule: 'ffa', loadout: DA.defaultLoadout(), shield: 'none', name: 'あなた', bots: 5, killTarget: 15, difficulty: 'normal', mode: 'bots', server: '', room: 'room1' };
 }
 const state = load();
 let slot = 0;
@@ -109,7 +109,8 @@ function render() {
   $('bots').value = state.bots; $('kills').value = state.killTarget; $('diff').value = state.difficulty;
   $('mode').value = state.mode || 'bots';
   $('rule').value = state.rule || 'ffa';
-  $('ptTarget').value = String(state.pointTarget || 3);
+  if (![3, 5, 7, 10].includes(state.pointTarget)) state.pointTarget = 5; // 前の選択肢（1など）は5にする
+  $('ptTarget').value = String(state.pointTarget);
   $('settings').classList.toggle('pointrule', state.rule === 'point');
   $('map').value = state.map || 'arena';
   // サーバーの欄：このページをサーバーから開いているなら、そのアドレスを最初から入れておく
@@ -156,7 +157,7 @@ $('room').addEventListener('input', e => { state.room = e.target.value.trim().sl
 
 function go() {
   $('loadout').style.display = 'none';
-  DA.game.startMatch({ mode: state.rule === 'point' ? 'point' : 'dm', pointTarget: state.pointTarget || 3, map: state.map || 'arena', practice: state.mode === 'practice', teams: state.rule === 'team', online: state.mode === 'online' ? { server: state.server, room: state.room || 'room1' } : null,
+  DA.game.startMatch({ mode: state.rule === 'point' ? 'point' : 'dm', pointTarget: state.pointTarget || 5, map: state.map || 'arena', practice: state.mode === 'practice', teams: state.rule === 'team', online: state.mode === 'online' ? { server: state.server, room: state.room || 'room1' } : null,
     loadout: JSON.parse(JSON.stringify(state.loadout)), shield: state.shield, name: state.name.trim() || 'あなた', bots: state.bots, killTarget: state.killTarget, difficulty: state.difficulty });
 }
 function show() {

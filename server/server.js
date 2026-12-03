@@ -72,7 +72,7 @@ function getRoom(name, opts) {
   if (!rooms.has(name)) {
     const map = COLS[opts.map] ? opts.map : 'arena';
     const mode = opts.mode === 'point' ? 'point' : 'dm';
-    const pointTarget = Math.max(1, Math.min(9, opts.pointTarget | 0 || 3));
+    const pointTarget = Math.max(1, Math.min(10, opts.pointTarget | 0 || 5));
     rooms.set(name, { name, map, col: COLS[map], players: new Map(), killTarget: Math.max(1, Math.min(50, opts.killTarget | 0 || 15)),
       teams: !!opts.teams || mode === 'point', mode, pointTarget, pg: mode === 'point' ? R.createPointGame(MAPS[map].points, pointTarget) : null, pgSentAt: 0,
       ended: false, restartTimer: null, projectiles: [], strikes: [] });

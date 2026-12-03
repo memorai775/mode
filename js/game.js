@@ -1195,7 +1195,7 @@ function startMatch(opts) {
   buildViewModels();
   fighters.forEach(respawn);
   match.killTarget = practice.on || match.mode === 'point' ? Infinity : opts.killTarget;
-  match.pg = match.mode === 'point' && !opts.online ? DA.createPointGame(world.points, opts.pointTarget || 3) : null;
+  match.pg = match.mode === 'point' && !opts.online ? DA.createPointGame(world.points, opts.pointTarget || 5) : null;
   match.running = true; match.over = false; match.time = 0;
   if (opts.online) { match.running = false; connectOnline(opts); } // 参加できてから動き出す
   ui.hud.style.display = 'block';

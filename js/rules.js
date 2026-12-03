@@ -5,9 +5,9 @@
 'use strict';
 
 const POINT = {
-  CAPTURE_TIME: 8,   // 1人で確保にかかる秒数
+  CAPTURE_TIME: 15,  // 1人で確保にかかる秒数
   NEXT_DELAY: 5,     // 次の拠点が有効になるまでの秒数
-  DECAY_TIME: 20,    // 誰もいないとき、ゲージが 1 → 0 に戻る秒数
+  DECAY_TIME: 30,    // 誰もいないとき、ゲージが 1 → 0 に戻る秒数
 };
 
 // 0〜n-1 から1つ選ぶ。avoid（今の拠点）は選ばない
