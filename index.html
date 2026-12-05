@@ -57,12 +57,31 @@ kbd{font:700 13px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
 .pad.b button{background:color-mix(in srgb,var(--blue) 22%,var(--panel));border-color:color-mix(in srgb,var(--blue) 50%,var(--line))}
 .pad .u{grid-area:1/2}.pad .l{grid-area:2/1}.pad .d{grid-area:3/2}.pad .rt{grid-area:2/3}
 .pad .who{grid-area:2/2;display:grid;place-items:center;font-weight:800;font-size:14px}
+.game.solo{grid-template-columns:minmax(0,1fr);max-width:880px;margin:auto}
+.game:has(.lobby:not([hidden])){min-height:560px}
+.lobby{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#1d2a2499,#070a09dd);border-radius:18px;z-index:3;padding:16px;overflow:auto}
+.lobby[hidden]{display:none}
+.lobby .box{background:var(--panel);color:var(--ink);border-radius:16px;padding:22px clamp(16px,3vw,28px);width:min(520px,100%);display:grid;gap:12px;box-shadow:0 20px 50px #0008}
+.lobby h3{font:400 26px/1.1 "Dela Gothic One",sans-serif;margin:0}
+.lobby p{margin:0;color:var(--mute);font-size:15px}
+.lobby .row{display:flex;gap:8px}.lobby .row>*{flex:1}
+.lobby input{font:inherit;font-size:18px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 12px;text-transform:lowercase;letter-spacing:.15em;min-width:0}
+.lobby input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.lobby .err{color:#e0412a;font-weight:800;min-height:1.4em}
+.netbar{display:none;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 10px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:15px}
+.netbar.show{display:flex}
+.netbar b{font:400 22px/1 "Dela Gothic One",sans-serif;letter-spacing:.12em}
+.netbar .st{display:inline-flex;gap:6px;align-items:center}.netbar .st i{width:10px;height:10px;border-radius:50%;background:#888}
+.netbar .st i.on{background:#3ed37a}
+.netbar button{min-height:36px;font-size:14px}
+.view[hidden]{display:none}
 .clear{position:absolute;inset:0;display:none;place-items:center;background:#05080799;backdrop-filter:blur(2px);border-radius:18px}
 .clear.show{display:grid}
 .clear div{background:var(--panel);color:var(--ink);border-radius:16px;padding:22px 26px;text-align:center;box-shadow:0 20px 50px #0008;max-width:90%}
 .clear h3{font:400 30px/1.1 "Dela Gothic One",sans-serif;margin:0 0 6px}
 .clear p{margin:0 0 14px;color:var(--mute)}
 @media(pointer:coarse){.pads{display:flex}}
+.pad[hidden]{display:none}.pads.one{justify-content:center}
 @media(max-width:1000px){.below{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.game{grid-template-columns:minmax(0,1fr);padding:8px;gap:8px}.pads{display:flex}.below{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:400px){.pad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,46px)}}
@@ -75,11 +94,28 @@ kbd{font:700 13px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
   <div class="stage" id="stage">ステージ 1</div>
 </header>
 <div class="wrap">
+  <div class="netbar" id="netbar">
+    <span>部屋コード <b id="code">----</b></span>
+    <span class="st"><i id="on0"></i>あか</span><span class="st"><i id="on1"></i>あお</span>
+    <span id="youAre"></span>
+    <button id="copyBtn">招待リンクをコピー</button>
+    <button id="leaveBtn">ロビーに戻る</button>
+  </div>
   <div class="game" id="game">
-    <div class="view r"><canvas id="cv0" width="320" height="200"></canvas><div class="cross"></div>
+    <div class="view r" id="view0"><canvas id="cv0" width="320" height="200"></canvas><div class="cross"></div>
       <div class="tag"><i style="background:var(--red)"></i>あか の視点<em id="dir0">北</em></div><div class="msg" id="msg0"></div></div>
-    <div class="view b"><canvas id="cv1" width="320" height="200"></canvas><div class="cross"></div>
+    <div class="view b" id="view1"><canvas id="cv1" width="320" height="200"></canvas><div class="cross"></div>
       <div class="tag"><i style="background:var(--blue)"></i>あお の視点<em id="dir1">北</em></div><div class="msg" id="msg1"></div></div>
+    <div class="lobby" id="lobby"><div class="box">
+      <h3>どうやって遊ぶ？</h3>
+      <button class="primary" id="localBtn">同じ画面でふたりで遊ぶ</button>
+      <p>1台のキーボードやスマホを、ふたりで分け合う。画面は左右に分かれる。</p>
+      <hr style="border:0;border-top:1px solid var(--line);margin:4px 0">
+      <button id="createBtn">オンライン：部屋を作る</button>
+      <div class="row"><input id="codeIn" maxlength="4" placeholder="コード4文字" autocomplete="off" aria-label="部屋コード"><button id="joinBtn">部屋に入る</button></div>
+      <p id="netNote">部屋を作るとコードが出る。相方はそのコードで入る。それぞれ自分の画面で、自分の目線だけが見える。</p>
+      <div class="err" id="lobbyErr" role="alert"></div>
+    </div></div>
     <div class="clear" id="clear"><div>
       <h3>脱出成功！</h3>
       <p id="clearMsg"></p>
@@ -88,12 +124,12 @@ kbd{font:700 13px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
   </div>
   <p class="hint" id="hint"></p>
   <div class="pads">
-    <div class="pad r" data-who="0">
+    <div class="pad r" data-who="0" id="pad0">
       <button class="u" data-a="f" aria-label="あか 前へ">▲<br>前</button><button class="l" data-a="l" aria-label="あか 左を向く">↺<br>左</button>
       <span class="who" style="color:var(--red)">あか</span>
       <button class="rt" data-a="r" aria-label="あか 右を向く">↻<br>右</button><button class="d" data-a="b" aria-label="あか 後ろへ">▼<br>後</button>
     </div>
-    <div class="pad b" data-who="1">
+    <div class="pad b" data-who="1" id="pad1">
       <button class="u" data-a="f" aria-label="あお 前へ">▲<br>前</button><button class="l" data-a="l" aria-label="あお 左を向く">↺<br>左</button>
       <span class="who" style="color:var(--blue)">あお</span>
       <button class="rt" data-a="r" aria-label="あお 右を向く">↻<br>右</button><button class="d" data-a="b" aria-label="あお 後ろへ">▼<br>後</button>
@@ -132,11 +168,10 @@ kbd{font:700 13px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
 {
 const M = window.Maze;
 const $ = id => document.getElementById(id);
-const NAMES = ['あか', 'あお'];
+const { NAMES, DV } = M;
 const PCOL = ['#ff5a3c', '#35b4ff'];
 const PLATE_COL = { x: '#e8b93c', y: '#b98cff', z: '#3fd6b0', w: '#ff7fbf' };
 const DIRN = ['北', '東', '南', '西'];
-const DV = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const W = 320, H = 200, TS = 64;
 
@@ -146,11 +181,14 @@ const store = () => { try { localStorage.setItem('futari-meikyu', JSON.stringify
 
 // ---------- テクスチャ（手続き生成） ----------
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-function tex(draw) {
+function mk(draw, flip) {
   const c = document.createElement('canvas'); c.width = c.height = TS;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; draw(g);
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  if (flip) { g.translate(TS, 0); g.scale(-1, 1); }
+  draw(g);
   return { c, d: new Uint32Array(g.getImageData(0, 0, TS, TS).data.buffer) };
 }
+const tex = d => mk(d, false);
 function noise(g, base, amt, n = 260) {
   g.fillStyle = base; g.fillRect(0, 0, TS, TS);
   for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,255,255'},${rnd() * amt})`; g.fillRect(rnd() * TS | 0, rnd() * TS | 0, 2, 2); }
@@ -162,6 +200,53 @@ function stoneFloor(g, base = '#2a3a32') {
 function letter(g, ch, col, size, y = 34) {
   g.fillStyle = col; g.font = `800 ${size}px "M PLUS Rounded 1c",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 32, y);
 }
+
+// 人型アバター（32×32のドット絵を2倍で描く）。view: 0 正面 / 1 背中 / 2 右向き
+const LOOK = [
+  { jacket: '#e8452c', dark: '#a92a18', hair: '#6a3a22', scarf: '#ffcf3a' },
+  { jacket: '#2f8fe0', dark: '#1d5c9c', hair: '#1d1f2a', scarf: '#e9f4ff', cap: '#1d5c9c', capTop: '#2f8fe0' },
+];
+function drawPerson(g, i, view, frame) {
+  const k = LOOK[i], P = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x * 2, y * 2, w * 2, h * 2); };
+  const skin = '#f1c7a0', skinD = '#d9a57f', pants = '#2b2f3a', boot = '#3a2618', pack = '#7a5a3a', eye = '#1a1a1a', lamp = '#ffd27a', lampD = '#5a4020';
+  g.fillStyle = '#00000055'; g.beginPath(); g.ellipse(32, 62, 16, 3, 0, 0, 7); g.fill();
+  if (view === 2) {
+    // 横向き（右を向いている）
+    const st = frame ? 2 : 0;
+    P(14 - st, 24, 3, 6, pants); P(14 - st, 30, 4, 2, boot);
+    P(15 + st, 24, 3, 6, pants); P(15 + st, 30, 4, 2, boot);
+    P(10, 15, 3, 8, pack); P(12, 14, 8, 10, k.jacket); P(12, 22, 8, 2, k.dark); P(12, 13, 8, 2, k.scarf);
+    const ax = frame ? 17 : 15;
+    P(ax, 15, 3, 8, k.dark); P(ax, 23, 3, 2, skin);
+    P(ax, 25, 3, 1, lampD); P(ax, 26, 3, 3, lamp); P(ax + 1, 29, 1, 1, lampD);
+    P(13, 4, 8, 9, skin); P(21, 8, 1, 2, skin); P(13, 11, 6, 2, skinD);
+    P(12, 3, 9, 3, k.hair); P(12, 6, 4, 5, k.hair);
+    if (k.cap) { P(12, 2, 9, 3, k.capTop); P(19, 5, 4, 1, k.cap); }
+    P(18, 8, 2, 2, eye);
+    return;
+  }
+  const back = view === 1;
+  const lift = frame ? 1 : 0;
+  P(12, 24, 3, 6 - lift, pants); P(12, 30 - lift, 3, 2, boot);
+  P(17, 24, 3, 6, pants); P(17, 30, 3, 2, boot);
+  P(10, 14, 12, 10, k.jacket); P(10, 22, 12, 2, k.dark);
+  if (back) P(11, 15, 10, 7, pack); else P(15, 15, 2, 7, k.dark);
+  P(7, 15 + lift, 3, 8, k.jacket); P(7, 23 + lift, 3, 2, skin);
+  P(22, 15, 3, 8, k.jacket); P(22, 23, 3, 2, skin);
+  const lx = back ? 7 : 22, ly = back ? 25 + lift : 25;
+  P(lx, ly, 3, 1, lampD); P(lx, ly + 1, 3, 3, lamp); P(lx + 1, ly + 4, 1, 1, lampD);
+  P(11, 13, 10, 2, k.scarf);
+  if (back) {
+    P(11, 3, 10, 10, k.hair);
+    if (k.cap) P(10, 2, 12, 4, k.capTop); else P(14, 12, 4, 2, k.hair);
+  } else {
+    P(11, 4, 10, 9, skin); P(11, 11, 10, 2, skinD);
+    P(10, 3, 12, 3, k.hair); P(10, 6, 2, 5, k.hair); P(20, 6, 2, 5, k.hair);
+    if (k.cap) { P(10, 1, 12, 4, k.capTop); P(9, 5, 14, 1, k.cap); }
+    P(13, 8, 2, 2, eye); P(17, 8, 2, 2, eye); P(15, 11, 2, 1, '#b06a50');
+  }
+}
+
 const TX = {};
 function buildTextures() {
   seed = 7;
@@ -176,7 +261,6 @@ function buildTextures() {
   TX.floor = tex(g => stoneFloor(g));
   TX.R = tex(g => { stoneFloor(g, '#4a2a24'); g.strokeStyle = '#ff5a3c'; g.lineWidth = 4; g.beginPath(); g.moveTo(32, 8); g.lineTo(56, 32); g.lineTo(32, 56); g.lineTo(8, 32); g.closePath(); g.stroke(); });
   TX.B = tex(g => { stoneFloor(g, '#22394a'); g.strokeStyle = '#35b4ff'; g.lineWidth = 4; g.beginPath(); g.moveTo(32, 8); g.lineTo(56, 32); g.lineTo(32, 56); g.lineTo(8, 32); g.closePath(); g.stroke(); });
-  TX.Rw = tex(g => { noise(g, '#7a2a1e', .1); g.fillStyle = '#ff5a3c55'; g.fillRect(0, 0, TS, TS); for (let i = 0; i < 4; i++) { g.fillStyle = '#ff5a3c'; g.fillRect(6 + i * 15, 0, 5, TS); } });
   TX.E = tex(g => {
     stoneFloor(g, '#3b3a22');
     const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, '#fff3c0'); gr.addColorStop(1, '#fff3c000'); g.fillStyle = gr; g.fillRect(0, 0, TS, TS);
@@ -202,8 +286,8 @@ function buildTextures() {
     g.fillStyle = '#3a2410'; g.fillRect(0, 14, TS, 4); g.fillRect(0, 46, TS, 4);
     g.fillStyle = '#f4cf4e'; g.beginPath(); g.arc(32, 30, 6, 0, 7); g.fill(); g.fillRect(29, 30, 6, 12);
   });
-  // スプライト
-  TX.p0 = tex(g => drawBuddy(g, 0)); TX.p1 = tex(g => drawBuddy(g, 1));
+  // 人型: TX.pp[player][view 0正面 1背中 2右 3左][frame]
+  TX.pp = [0, 1].map(i => [0, 1, 2, 3].map(v => [0, 1].map(f => mk(g => drawPerson(g, i, v === 3 ? 2 : v, f), v === 3))));
   TX.key = tex(g => {
     g.translate(32, 36); g.rotate(-.5); g.strokeStyle = '#f4cf4e'; g.fillStyle = '#f4cf4e'; g.lineWidth = 6;
     g.beginPath(); g.arc(-12, 0, 9, 0, 7); g.stroke(); g.fillRect(-4, -3, 26, 6); g.fillRect(14, 0, 5, 10); g.fillRect(5, 0, 5, 7);
@@ -221,62 +305,79 @@ function buildTextures() {
     g.fillStyle = on ? '#7dffa8' : '#ff7b6b'; g.beginPath(); g.arc(32 + Math.sin(a) * 34, 56 - Math.cos(a) * 34, 7, 0, 7); g.fill();
   });
 }
-function drawBuddy(g, i) {
-  const col = PCOL[i];
-  g.fillStyle = '#00000055'; g.beginPath(); g.ellipse(32, 60, 18, 4, 0, 0, 7); g.fill();
-  g.fillStyle = col; g.beginPath(); g.roundRect(12, 22, 40, 38, 16); g.fill();
-  g.beginPath(); if (i === 0) { g.moveTo(27, 24); g.lineTo(32, 10); g.lineTo(37, 24); } else g.arc(34, 18, 6, 0, 7); g.fill();
-  g.fillStyle = '#ffffff55'; g.fillRect(18, 26, 18, 6);
-  g.fillStyle = '#00000030'; g.fillRect(12, 50, 40, 8);
-  for (const x of [24, 40]) { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, 40, 5, 6, 0, 0, 7); g.fill(); g.fillStyle = '#14181a'; g.beginPath(); g.arc(x, 41, 3, 0, 7); g.fill(); }
-  // ランタン
-  g.fillStyle = '#ffd27a'; g.fillRect(48, 40, 8, 10); g.fillStyle = '#5a4020'; g.fillRect(48, 38, 8, 2);
-}
 
-// ---------- 状態 ----------
-let li = 0, L, st, hist, cleared, shortest, hintMove = null, showMap = true;
-let face, av, seen;
+// ---------- 表示用の状態（サーバー／ホスト／ローカルから届くスナップショット） ----------
+let snap = null, L = null, Lli = -1, av = null, seen = null, lastEv = 0, wasCleared = false;
+let mode = null;          // 'local' | 'online'
+let me = -1;              // オンラインでの自分の役 (0 あか / 1 あお)
+let net = null;           // { send(a), leave() }
+let showMap = true;
 const TINT = [[1.08, .9, .74], [.8, .94, 1.1]];
+const angOf = f => (f - 1) * Math.PI / 2;
+const shown = () => mode === 'online' ? [me] : [0, 1];
 
-function load(i) {
-  li = i; L = M.parse(M.LEVELS[i]); st = M.initialState(L); hist = []; cleared = false; hintMove = null;
-  // 開始時の向き: 最も開けた方向
-  face = st.p.map(q => { let best = 0, bl = -1; DV.forEach(([dx, dy], d) => { let n = 0, x = q.x + dx, y = q.y + dy; while (L.grid[y] && L.grid[y][x] && L.grid[y][x] !== '#') { n++; x += dx; y += dy; } if (n > bl) { bl = n; best = d; } }); return best; });
-  av = st.p.map((q, i) => ({ x: { f: q.x + .5, t: q.x + .5 }, y: { f: q.y + .5, t: q.y + .5 }, a: { f: (face[i] - 1) * Math.PI / 2, t: (face[i] - 1) * Math.PI / 2 }, t0: 0, bump: 0, bd: [0, 0] }));
-  seen = [new Uint8Array(L.w * L.h), new Uint8Array(L.w * L.h)];
-  const path = M.solve(L); shortest = path ? path.length : null;
-  $('stage').textContent = 'ステージ ' + (i + 1);
-  const sm = document.createElement('small'); sm.textContent = L.name; $('stage').append(sm);
-  $('hint').textContent = L.hint;
-  $('clear').classList.remove('show');
-  renderLevels(); renderLegend(); updateHud();
+function applySnap(s, online) {
+  const prev = snap; snap = s;
+  if (s.li !== Lli) { L = M.parse(M.LEVELS[s.li]); Lli = s.li; prev && (prev.st = null); }
+  const reset = !prev || !prev.st || s.li !== prev.li || (s.st.moves === 0 && prev.st.moves !== 0);
+  if (reset) {
+    seen = [new Uint8Array(L.w * L.h), new Uint8Array(L.w * L.h)];
+    av = s.st.p.map((q, i) => ({ x: { f: q.x + .5, t: q.x + .5 }, y: { f: q.y + .5, t: q.y + .5 }, a: { f: angOf(s.face[i]), t: angOf(s.face[i]) }, t0: 0, bump: 0, bd: [0, 0] }));
+    renderLegend(); renderLevels();
+    $('stage').textContent = 'ステージ ' + (s.li + 1);
+    const sm = document.createElement('small'); sm.textContent = L.name; $('stage').append(sm);
+    $('hint').textContent = M.LEVELS[s.li].hint;
+  } else {
+    s.st.p.forEach((q, i) => {
+      const a = av[i];
+      let da = ((s.face[i] - prev.face[i]) % 4 + 4) % 4; if (da === 3) da = -1;
+      if (q.x + .5 !== a.x.t || q.y + .5 !== a.y.t || da) retarget(i, q.x + .5, q.y + .5, a.a.t + da * Math.PI / 2);
+    });
+  }
+  // 新しい出来事（メッセージ・ぶつかり）
+  for (const e of s.ev) {
+    if (e.id <= lastEv) continue;
+    if (e.bump && av[e.to]) { av[e.to].bump = performance.now(); av[e.to].bd = e.bump; }
+    if (e.text) {
+      if (e.to === -1) shown().forEach(w => say(w, e.text));
+      else if (shown().includes(e.to)) say(e.to, e.text);
+    }
+  }
+  lastEv = s.ev.length ? Math.max(lastEv, s.ev[s.ev.length - 1].id) : lastEv;
+  if (reset) lastEv = s.ev.length ? s.ev[s.ev.length - 1].id : lastEv;
+  // オンライン状態
+  if (online) [0, 1].forEach(i => $('on' + i).classList.toggle('on', !!online[i]));
+  // クリア
+  if (s.cleared && !wasCleared) {
+    save.done[s.li] = true;
+    if (!save.best[s.li] || s.st.moves < save.best[s.li]) save.best[s.li] = s.st.moves;
+    store(); renderLevels();
+    const last = s.li === M.LEVELS.length - 1;
+    $('clearMsg').textContent = `${s.st.moves}手で脱出（最短 ${s.shortest}手）` + (s.st.moves === s.shortest ? ' — 完璧なコンビ！' : '');
+    $('nextBtn').textContent = last ? '最初のステージへ' : '次のステージへ';
+    setTimeout(() => { if (snap.cleared) { $('clear').classList.add('show'); $('nextBtn').focus(); } }, 380);
+  }
+  if (!s.cleared) $('clear').classList.remove('show');
+  wasCleared = s.cleared;
+  updateHud();
 }
-
-function renderLevels() {
-  $('levels').innerHTML = M.LEVELS.map((lv, i) =>
-    `<button class="${i === li ? 'on' : ''} ${save.done[i] ? 'done' : ''}" data-i="${i}" aria-label="ステージ${i + 1} ${lv.name}">${i + 1}</button>`).join('');
-}
-$('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b) load(+b.dataset.i); });
 
 function updateHud() {
-  $('moves').textContent = st.moves;
-  $('best').textContent = shortest ?? '–';
-  $('record').textContent = save.best[li] ?? '–';
-  $('keys').textContent = st.keys;
-  face.forEach((f, i) => $('dir' + i).textContent = DIRN[f] + 'を向いている');
+  if (!snap) return;
+  $('moves').textContent = snap.st.moves;
+  $('best').textContent = snap.shortest ?? '–';
+  $('record').textContent = save.best[snap.li] ?? '–';
+  $('keys').textContent = snap.st.keys;
+  snap.face.forEach((f, i) => $('dir' + i).textContent = DIRN[f] + 'を向いている');
 }
-
+function renderLevels() {
+  $('levels').innerHTML = M.LEVELS.map((lv, i) =>
+    `<button class="${snap && i === snap.li ? 'on' : ''} ${save.done[i] ? 'done' : ''}" data-i="${i}" aria-label="ステージ${i + 1} ${lv.name}">${i + 1}</button>`).join('');
+}
 function say(who, text) {
   const t = $('msg' + who); t.textContent = text; t.classList.add('show');
-  clearTimeout(say['h' + who]); say['h' + who] = setTimeout(() => t.classList.remove('show'), 1800);
+  clearTimeout(say['h' + who]); say['h' + who] = setTimeout(() => t.classList.remove('show'), 2200);
 }
-
-const BLOCK_MSG = {
-  self: '自分で踏んでいる板の扉は通れない。相方に踏んでもらおう',
-  gate: '扉は閉まっている。同じ印の板を誰かが踏めば開く',
-  lock: '鍵がかかっている。鍵を探そう',
-  player: '相方がいて進めない',
-};
 
 function cur(o, k) { return o.f + (o.t - o.f) * k; }
 function ease(now, a) { const k = reduce ? 1 : Math.min(1, (now - a.t0) / 140); return 1 - (1 - k) * (1 - k); }
@@ -286,89 +387,173 @@ function retarget(i, nx, ny, na) {
   a.t0 = now;
 }
 
-function turn(who, s) {
-  if (cleared) return;
-  face[who] = (face[who] + s + 4) % 4;
-  const a = av[who]; retarget(who, a.x.t, a.y.t, a.a.t + s * Math.PI / 2);
-  hintMove = null; updateHud();
-}
-
-function step(who, back) {
-  if (cleared) return;
-  const d = (face[who] + (back ? 2 : 0)) % 4, [dx, dy] = DV[d];
-  const r = M.tryMove(L, st, who, dx, dy);
-  if (!r.state) {
-    if (r.blocked !== 'wall') {
-      const tile = L.grid[st.p[who].y + dy][st.p[who].x + dx];
-      say(who, r.blocked === 'color' ? (tile === 'R' ? '赤い床はあかだけが通れる' : '青い床はあおだけが通れる') : BLOCK_MSG[r.blocked]);
-    }
-    av[who].bump = performance.now(); av[who].bd = [dx, dy];
-    return;
-  }
-  hist.push({ st, face: face.slice() });
-  st = r.state; hintMove = null;
-  retarget(who, st.p[who].x + .5, st.p[who].y + .5, av[who].a.t);
-  if (r.tile === 'k') say(who, '鍵を手に入れた！（ふたりで共有）');
-  if (r.tile === 'l') say(who, st.lever ? 'ガコン…どこかの柵が開いた' : 'ガコン…どこかの柵が閉じた');
-  if (r.tile === 'D' && st.opened !== hist[hist.length - 1].st.opened) say(who, '鍵で扉を開けた');
-  if ('xyzw'.includes(r.tile)) say(who, r.tile.toUpperCase() + ' の板を踏んだ。同じ印の扉が開いている');
-  if (r.tile === 'E' && !M.solved(L, st)) say(who, '出口に着いた。相方を待とう');
-  updateHud();
-  if (M.solved(L, st)) win();
-}
-
-function win() {
-  cleared = true;
-  save.done[li] = true;
-  if (!save.best[li] || st.moves < save.best[li]) save.best[li] = st.moves;
-  store(); updateHud(); renderLevels();
-  const last = li === M.LEVELS.length - 1;
-  $('clearMsg').textContent = `${st.moves}手で脱出（最短 ${shortest}手）` + (st.moves === shortest ? ' — 完璧なコンビ！' : '');
-  $('nextBtn').textContent = last ? '最初のステージへ' : '次のステージへ';
-  setTimeout(() => { $('clear').classList.add('show'); $('nextBtn').focus(); }, 380);
-}
-$('nextBtn').onclick = () => load((li + 1) % M.LEVELS.length);
-
-function undo() {
-  if (!hist.length) return;
-  const h = hist.pop();
-  st = h.st;
-  h.face.forEach((f, i) => {
-    let da = ((f - face[i]) % 4 + 4) % 4; if (da === 3) da = -1;
-    face[i] = f; retarget(i, st.p[i].x + .5, st.p[i].y + .5, av[i].a.t + da * Math.PI / 2);
-  });
-  cleared = false; hintMove = null; $('clear').classList.remove('show'); updateHud();
-}
-function hint() {
-  if (cleared) return;
-  const path = M.solve(L, st);
-  if (!path) { say(0, 'この状態からは脱出できない。1手もどそう'); say(1, 'この状態からは脱出できない。1手もどそう'); return; }
-  hintMove = path[0];
-  const d = DV.findIndex(([x, y]) => x === hintMove.dx && y === hintMove.dy);
-  const rel = (d - face[hintMove.who] + 4) % 4;
-  const how = ['前へ進む', '右を向いて前へ進む', '後ろへ下がる', '左を向いて前へ進む'][rel];
-  say(hintMove.who, `ヒント: ${NAMES[hintMove.who]} が ${how}（残り最短 ${path.length}手）`);
-}
-$('undoBtn').onclick = undo; $('resetBtn').onclick = () => load(li); $('hintBtn').onclick = hint;
-
+// ---------- 入力 ----------
+function act(who, a) { if (net) net.send(who, a); }
+$('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b) act(me < 0 ? 0 : me, 'lv:' + b.dataset.i); });
+$('nextBtn').onclick = () => act(me < 0 ? 0 : me, 'next');
+$('undoBtn').onclick = () => act(me < 0 ? 0 : me, 'undo');
+$('resetBtn').onclick = () => act(me < 0 ? 0 : me, 'reset');
+$('hintBtn').onclick = () => act(me < 0 ? 0 : me, 'hint');
 const KEYS = {
   KeyW: [0, 'f'], KeyS: [0, 'b'], KeyA: [0, 'l'], KeyD: [0, 'r'],
   ArrowUp: [1, 'f'], ArrowDown: [1, 'b'], ArrowLeft: [1, 'l'], ArrowRight: [1, 'r'],
 };
-function act(who, a) { if (a === 'f') step(who, false); else if (a === 'b') step(who, true); else turn(who, a === 'l' ? -1 : 1); }
 addEventListener('keydown', e => {
+  if (!net || (e.target.closest && e.target.closest('input'))) return;
   const k = KEYS[e.code];
-  if (k) { e.preventDefault(); act(k[0], k[1]); return; }
-  if (e.code === 'KeyZ' || e.code === 'Backspace') { e.preventDefault(); undo(); }
-  else if (e.code === 'KeyR') load(li);
-  else if (e.code === 'KeyH') hint();
+  const self = me < 0 ? 0 : me;
+  if (k) { e.preventDefault(); act(mode === 'online' ? me : k[0], k[1]); return; }
+  if (e.code === 'KeyZ' || e.code === 'Backspace') { e.preventDefault(); act(self, 'undo'); }
+  else if (e.code === 'KeyR') act(self, 'reset');
+  else if (e.code === 'KeyH') act(self, 'hint');
   else if (e.code === 'KeyM') showMap = !showMap;
-  else if (e.code === 'Enter' && cleared) load((li + 1) % M.LEVELS.length);
+  else if (e.code === 'Enter' && snap && snap.cleared) act(self, 'next');
 });
 document.querySelectorAll('.pad').forEach(pad => pad.addEventListener('pointerdown', e => {
   const b = e.target.closest('button'); if (!b) return;
-  e.preventDefault(); act(+pad.dataset.who, b.dataset.a);
+  e.preventDefault(); act(mode === 'online' ? me : +pad.dataset.who, b.dataset.a);
 }));
+
+// ---------- 遊び方ごとの接続 ----------
+function setLayout() {
+  const solo = mode === 'online';
+  $('game').classList.toggle('solo', solo);
+  [0, 1].forEach(i => { $('view' + i).hidden = solo && i !== me; $('pad' + i).hidden = solo && i !== me; });
+  document.querySelector('.pads').classList.toggle('one', solo);
+  $('netbar').classList.toggle('show', solo);
+  $('youAre').textContent = solo ? `あなたは「${NAMES[me]}」` : '';
+  $('youAre').style.color = solo ? PCOL[me] : '';
+  document.querySelector('.keys').innerHTML = solo
+    ? `<span><span class="dot" style="background:${PCOL[me]}"></span>${NAMES[me]}</span><span><kbd>W</kbd>/<kbd>↑</kbd>前 <kbd>S</kbd>/<kbd>↓</kbd>後 <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd>向き</span>
+       <span>その他</span><span><kbd>Z</kbd>もどす <kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`
+    : `<span><span class="dot" style="background:var(--red)"></span>あか</span><span><kbd>W</kbd>前 <kbd>S</kbd>後 <kbd>A</kbd><kbd>D</kbd>向きを変える</span>
+       <span><span class="dot" style="background:var(--blue)"></span>あお</span><span><kbd>↑</kbd>前 <kbd>↓</kbd>後 <kbd>←</kbd><kbd>→</kbd>向きを変える</span>
+       <span>その他</span><span><kbd>Z</kbd>もどす <kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`;
+}
+function begin(m, role, n, code) {
+  mode = m; me = role; net = n; snap = null; Lli = -1; lastEv = 0; wasCleared = false;
+  $('lobby').hidden = true; $('code').textContent = code || '';
+  if (code) history.replaceState(null, '', '#room-' + code);
+  setLayout();
+}
+function toLobby(msg) {
+  if (net) { const n = net; net = null; n.leave(); }
+  mode = null; me = -1;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  $('lobby').hidden = false; $('netbar').classList.remove('show');
+  $('lobbyErr').textContent = msg || '';
+}
+$('leaveBtn').onclick = () => toLobby();
+$('copyBtn').onclick = async () => {
+  const url = location.href.split('#')[0] + '#room-' + $('code').textContent;
+  try { await navigator.clipboard.writeText(url); $('copyBtn').textContent = 'コピーしました'; }
+  catch (e) { $('copyBtn').textContent = 'コード: ' + $('code').textContent; }
+  setTimeout(() => $('copyBtn').textContent = '招待リンクをコピー', 1800);
+};
+
+// ローカル（同じ画面）
+$('localBtn').onclick = () => {
+  const g = new M.Game(0);
+  begin('local', -1, { send(w, a) { g.act(w, a); applySnap(g.snapshot()); }, leave() {} });
+  applySnap(g.snapshot());
+};
+
+// オンライン(1): 自前サーバー（WebSocket）
+function wsBackend() {
+  return {
+    open(kind, code) {
+      const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+      let joined = false;
+      ws.onopen = () => ws.send(JSON.stringify(kind === 'create' ? { t: 'create' } : { t: 'join', code }));
+      ws.onmessage = ev => {
+        let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.t === 'joined') {
+          joined = true;
+          begin('online', m.role, { send(w, a) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'act', a })); }, leave() { ws.onclose = null; ws.close(); } }, m.code);
+        } else if (m.t === 'state' && joined) applySnap(m.snap, m.online);
+        else if (m.t === 'error') { ws.onclose = null; ws.close(); toLobby(m.msg); }
+      };
+      ws.onerror = () => { if (!joined) toLobby('サーバーに接続できなかった'); };
+      ws.onclose = () => { if (joined) toLobby('サーバーとの接続が切れた。もう一度部屋に入ってみよう'); };
+    },
+  };
+}
+
+// オンライン(2): Claude の公開ページ上（room 機能でホストのブラウザが進行役）
+function roomBackend(room) {
+  return {
+    async open(kind, code) {
+      code = code || Math.random().toString(36).slice(2, 6);
+      let r;
+      try { r = await room.join('futari-' + code); } catch (e) { toLobby('部屋に接続できなかった'); return; }
+      const others = () => r.peers().filter(p => !p.sameTab && p.presence);
+      if (kind === 'create') {
+        const g = new M.Game(0), lastSeq = {};
+        let guest = false;
+        const publish = () => { const s = g.snapshot(), online = [true, guest]; r.presence({ role: 0, snap: s, online }).catch(() => {}); applySnap(s, online); };
+        r.onPeers(() => {
+          let changed = false;
+          const gp = others().find(p => p.presence.role === 1);
+          if (!!gp !== guest) { guest = !!gp; changed = true; g.say(-1, guest ? 'あおが部屋に入った' : 'あおが切断した。同じコードで戻れます'); }
+          for (const p of others()) {
+            if (p.presence.role !== 1 || !Array.isArray(p.presence.acts)) continue;
+            for (const x of p.presence.acts) {
+              if (!x || typeof x.s !== 'number' || x.s <= (lastSeq[p.peer] || 0)) continue;
+              lastSeq[p.peer] = x.s; g.act(1, String(x.a).slice(0, 8)); changed = true;
+            }
+          }
+          if (changed) publish();
+        });
+        begin('online', 0, { send(w, a) { g.act(0, a); publish(); }, leave() { r.leave(); } }, code);
+        publish();
+      } else {
+        let seq = 0, acts = [], host = null, done = false;
+        const fail = setTimeout(() => { if (!host) { r.leave(); toLobby(`部屋「${code}」が見つからない（部屋を作った人がいない）`); } }, 6000);
+        r.onPeers(() => {
+          const hp = others().find(p => p.presence.role === 0 && p.presence.snap);
+          if (!host && hp) {
+            if (others().some(p => p.presence.role === 1)) { clearTimeout(fail); r.leave(); toLobby('その部屋は満員です'); return; }
+            clearTimeout(fail);
+            begin('online', 1, { send(w, a) { acts.push({ s: ++seq, a }); acts = acts.slice(-12); r.presence({ role: 1, acts }).catch(() => {}); }, leave() { done = true; r.leave(); } }, code);
+            r.presence({ role: 1, acts }).catch(() => {});
+          }
+          if (host && !hp && !done) { done = true; r.leave(); toLobby('部屋を作った人（あか）が切断した'); return; }
+          if (hp && hp.presence.snap !== (host && host.presence.snap)) applySnap(hp.presence.snap, hp.presence.online);
+          host = hp || host;
+        });
+      }
+    },
+  };
+}
+
+let backend = null;
+function initOnline() {
+  const note = $('netNote');
+  const enable = b => {
+    backend = b; $('createBtn').disabled = false; $('joinBtn').disabled = false;
+    const m = location.hash.match(/^#room-([a-z0-9]{4})$/);
+    if (m) { $('codeIn').value = m[1]; backend.open('join', m[1]); }
+  };
+  $('createBtn').disabled = true; $('joinBtn').disabled = true;
+  if (window.claude && typeof window.claude.use === 'function') {
+    note.textContent = 'オンライン機能に接続中…';
+    window.claude.use('room').then(room => {
+      if (room) { note.textContent = '部屋を作るとコードが出る。相方はこのページを開いてコードで入る。それぞれ自分の目線だけが見える。'; enable(roomBackend(room)); }
+      else note.textContent = 'このページではオンライン機能が使えない。同じ画面で遊ぶか、サーバー版（npm start）を使おう。';
+    }, () => { note.textContent = 'オンライン機能に接続できなかった。'; });
+  } else if (/^https?:$/.test(location.protocol)) {
+    enable(wsBackend());
+  } else {
+    note.textContent = 'オンラインで遊ぶには、サーバー（npm start）で開いたページを使おう。';
+  }
+}
+$('createBtn').onclick = () => { $('lobbyErr').textContent = ''; backend && backend.open('create'); };
+$('joinBtn').onclick = () => {
+  const c = $('codeIn').value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (c.length !== 4) { $('lobbyErr').textContent = 'コードは4文字です'; return; }
+  $('lobbyErr').textContent = ''; backend && backend.open('join', c);
+};
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
 
 // ---------- 一人称描画（レイキャスト） ----------
 const views = [0, 1].map(i => {
@@ -377,6 +562,7 @@ const views = [0, 1].map(i => {
 });
 let wallMap, floorMap;
 function buildMaps() {
+  const st = snap.st;
   wallMap = new Array(L.w * L.h); floorMap = new Array(L.w * L.h);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const ch = L.grid[y][x], i = y * L.w + x;
@@ -395,15 +581,15 @@ function shade(c, l, t) {
 const light = d => Math.min(1.25, 1.5 / (1 + d * d * .07));
 
 function render(i, now) {
-  const v = views[i], buf = v.buf, zb = v.zb, a = av[i], k = ease(now, a), tint = TINT[i];
+  const st = snap.st, v = views[i], buf = v.buf, zb = v.zb, a = av[i], k = ease(now, a), tint = TINT[i];
   let px = cur(a.x, k), py = cur(a.y, k);
   const ang = cur(a.a, k);
   if (a.bump && now - a.bump < 180 && !reduce) { const b = Math.sin((now - a.bump) / 180 * Math.PI) * .12; px += a.bd[0] * b; py += a.bd[1] * b; }
-  const bob = reduce ? 0 : Math.sin(now / 420 + i) * 1.2 + (k < 1 ? Math.sin(k * Math.PI) * 3 : 0);
+  const walking = k < 1 && (Math.abs(a.x.t - a.x.f) + Math.abs(a.y.t - a.y.f)) > 0;
+  const bob = reduce ? 0 : Math.sin(now / 420 + i) * 1.2 + (walking ? Math.sin(k * Math.PI) * 3 : 0);
   const dX = Math.cos(ang), dY = Math.sin(ang), plX = -dY * .66, plY = dX * .66;
   const hz = (H / 2 + bob) | 0;
   const lw = L.w, lh = L.h;
-  // 床と天井
   const r0x = dX - plX, r0y = dY - plY, r1x = dX + plX, r1y = dY + plY;
   for (let y = 0; y < H; y++) {
     const floor = y > hz, p = floor ? y - hz : hz - y;
@@ -414,13 +600,10 @@ function render(i, now) {
     for (let x = 0; x < W; x++, fx += sx, fy += sy) {
       const cx = Math.floor(fx), cy = Math.floor(fy);
       const tx = ((fx - cx) * TS) & 63, ty = ((fy - cy) * TS) & 63;
-      let t;
-      if (floor) t = (cx >= 0 && cy >= 0 && cx < lw && cy < lh) ? floorMap[cy * lw + cx] || TX.floor : TX.floor;
-      else t = TX.ceil;
+      const t = floor ? ((cx >= 0 && cy >= 0 && cx < lw && cy < lh) ? floorMap[cy * lw + cx] || TX.floor : TX.floor) : TX.ceil;
       buf[y * W + x] = shade(t.d[ty * TS + tx], l, tint);
     }
   }
-  // 壁
   const sn = seen[i];
   for (let x = 0; x < W; x++) {
     const cam = 2 * x / W - 1, rx = dX + plX * cam, ry = dY + plY * cam;
@@ -428,7 +611,7 @@ function render(i, now) {
     const ddx = Math.abs(1 / rx), ddy = Math.abs(1 / ry);
     const stx = rx < 0 ? -1 : 1, sty = ry < 0 ? -1 : 1;
     let sdx = rx < 0 ? (px - mx) * ddx : (mx + 1 - px) * ddx, sdy = ry < 0 ? (py - my) * ddy : (my + 1 - py) * ddy;
-    let side = 0, t = null;
+    let side = 0, t = TX.wall;
     for (let n = 0; n < 64; n++) {
       if (mx >= 0 && my >= 0 && mx < lw && my < lh) sn[my * lw + mx] = 1;
       if (sdx < sdy) { sdx += ddx; mx += stx; side = 0; } else { sdy += ddy; my += sty; side = 1; }
@@ -448,13 +631,21 @@ function render(i, now) {
     }
   }
   // スプライト
+  const inv = 1 / (plX * dY - dX * plY);
   const sp = [];
   const o = 1 - i, oa = av[o], ok = ease(now, oa);
-  sp.push({ x: cur(oa.x, ok), y: cur(oa.y, ok), t: TX['p' + o], s: .62, z: 0 });
+  {
+    // 相方の向きをカメラ空間に変換し、正面・背中・横のどれを見せるか決める
+    const fa = cur(oa.a, ok), fx = Math.cos(fa), fy = Math.sin(fa);
+    const tdx = inv * (dY * fx - dX * fy) * .66, tdy = inv * (-plY * fx + plX * fy);
+    const view = tdy < -Math.abs(tdx) ? 0 : tdy > Math.abs(tdx) ? 1 : tdx > 0 ? 2 : 3;
+    const moving = ok < 1 && (Math.abs(oa.x.t - oa.x.f) + Math.abs(oa.y.t - oa.y.f)) > 0;
+    const frame = moving ? ((now / 110) | 0) % 2 : 0;
+    sp.push({ x: cur(oa.x, ok), y: cur(oa.y, ok), t: TX.pp[o][view][frame], s: .82, z: 0 });
+  }
   L.keys.forEach((kk, j) => { if (!(st.got & (1 << j))) sp.push({ x: kk.x + .5, y: kk.y + .5, t: TX.key, s: .4, z: .12 + (reduce ? 0 : Math.sin(now / 300) * .04) }); });
   L.exits.forEach(e => sp.push({ x: e.x + .5, y: e.y + .5, t: TX.star, s: .45, z: .3 + (reduce ? 0 : Math.sin(now / 500 + e.x) * .05), glow: 1 }));
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (L.grid[y][x] === 'l') sp.push({ x: x + .5, y: y + .5, t: TX['lever' + (+st.lever)], s: .6, z: 0 });
-  const inv = 1 / (plX * dY - dX * plY);
   for (const s of sp) { const rx = s.x - px, ry = s.y - py; s.tx = inv * (dY * rx - dX * ry); s.ty = inv * (-plY * rx + plX * ry); }
   sp.sort((p, q) => q.ty - p.ty);
   for (const s of sp) {
@@ -469,16 +660,33 @@ function render(i, now) {
       const tx = (((x - left) / size) * TS) & 63;
       for (let y = y0; y < y1; y++) {
         const c = s.t.d[((((y - top) / size) * TS) & 63) * TS + tx];
-        const al = c >>> 24; if (al < 100) continue;
+        if ((c >>> 24) < 100) continue;
         buf[y * W + x] = s.glow ? (0xff000000 | (c & 0xffffff)) : shade(c, l, tint);
       }
     }
   }
   v.g.putImageData(v.img, 0, 0);
+  drawHand(v.g, i, now, walking ? k : 0);
   if (showMap) drawMap(v.g, i, px, py, ang, now);
 }
 
+// 自分の手に持ったランタン
+function drawHand(g, i, now, k) {
+  const sw = reduce ? 0 : Math.sin(now / 500 + i) * 2 + Math.sin(k * Math.PI) * 4;
+  const x = 252, y = 150 + sw, look = LOOK[i];
+  const gr = g.createRadialGradient(x + 10, y + 20, 2, x + 10, y + 20, 44);
+  gr.addColorStop(0, '#ffd27a66'); gr.addColorStop(1, '#ffd27a00');
+  g.fillStyle = gr; g.fillRect(x - 40, y - 20, 100, 90);
+  g.fillStyle = look.dark; g.fillRect(x + 18, y + 18, 40, 40);
+  g.fillStyle = look.jacket; g.fillRect(x + 22, y + 14, 36, 40);
+  g.fillStyle = '#f1c7a0'; g.fillRect(x + 10, y + 6, 16, 14);
+  g.fillStyle = '#5a4020'; g.fillRect(x + 14, y - 2, 4, 10); g.fillRect(x + 2, y + 18, 20, 4); g.fillRect(x + 2, y + 44, 20, 4);
+  g.fillStyle = '#ffd27a'; g.fillRect(x + 4, y + 22, 16, 22);
+  g.fillStyle = '#fff6d0'; g.fillRect(x + 9, y + 28, 6, 10);
+}
+
 function drawMap(g, i, px, py, ang, now) {
+  const st = snap.st;
   const s = Math.max(2, Math.min(4, Math.floor(70 / Math.max(L.w, L.h)))), mw = L.w * s, mh = L.h * s;
   const ox = W - mw - 6, oy = 6, sn = seen[i];
   g.fillStyle = '#000a'; g.fillRect(ox - 3, oy - 3, mw + 6, mh + 6);
@@ -496,11 +704,10 @@ function drawMap(g, i, px, py, ang, now) {
     else if (ch === 'l') c = '#c9a46a';
     g.fillStyle = c; g.fillRect(ox + x * s, oy + y * s, s, s);
   }
-  if (hintMove) { const q = st.p[hintMove.who]; g.fillStyle = (now / 300 | 0) % 2 ? '#fff' : '#fff0'; g.fillRect(ox + (q.x + hintMove.dx) * s, oy + (q.y + hintMove.dy) * s, s, s); }
-  // 相方
+  const hm = snap.hint;
+  if (hm) { const q = st.p[hm.who]; g.fillStyle = (now / 300 | 0) % 2 ? '#fff' : '#fff0'; g.fillRect(ox + (q.x + hm.dx) * s, oy + (q.y + hm.dy) * s, s, s); }
   const o = 1 - i, oq = st.p[o];
   g.fillStyle = PCOL[o]; g.fillRect(ox + oq.x * s, oy + oq.y * s, s, s);
-  // 自分（向き付き）
   const cx = ox + px * s, cy = oy + py * s;
   g.fillStyle = PCOL[i]; g.beginPath();
   g.moveTo(cx + Math.cos(ang) * s * 1.2, cy + Math.sin(ang) * s * 1.2);
@@ -509,8 +716,18 @@ function drawMap(g, i, px, py, ang, now) {
   g.closePath(); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1; g.stroke();
 }
 
+// ロビー中の背景: ゆっくり回る迷宮
+let demo = null;
 function frame(now) {
-  if (L) { buildMaps(); render(0, now); render(1, now); }
+  if (snap && L) { buildMaps(); for (const i of shown()) render(i, now); }
+  else {
+    if (!demo) { const g = new M.Game(4); demo = g.snapshot(); }
+    snap = demo; L = M.parse(M.LEVELS[4]); Lli = -1;
+    if (!av || !seen) { seen = [new Uint8Array(L.w * L.h), new Uint8Array(L.w * L.h)]; av = demo.st.p.map(q => ({ x: { f: q.x + .5, t: q.x + .5 }, y: { f: q.y + .5, t: q.y + .5 }, a: { f: 0, t: 0 }, t0: 0, bump: 0, bd: [0, 0] })); }
+    av[0].a.f = av[0].a.t = reduce ? 0 : now / 4000; av[1].a.f = av[1].a.t = reduce ? 2 : -now / 5000 + 2;
+    buildMaps(); render(0, now); render(1, now);
+    snap = null; av = null;
+  }
   requestAnimationFrame(frame);
 }
 
@@ -535,7 +752,7 @@ function renderLegend() {
   });
 }
 
-function start() { buildTextures(); load(0); requestAnimationFrame(frame); }
+function start() { buildTextures(); renderLevels(); initOnline(); requestAnimationFrame(frame); }
 (document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]) : Promise.resolve()).then(start);
 }
 </script>

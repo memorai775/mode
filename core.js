@@ -215,7 +215,93 @@
     return null;
   }
 
-  const api = { LEVELS, parse, initialState, tryMove, gateOpen, plateHeld, solved, solve };
+  // ---------- 対戦卓（サーバー・ホスト・ローカル共通の進行管理） ----------
+  const DV = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // 北 東 南 西
+  const NAMES = ['あか', 'あお'];
+  const BLOCK_MSG = {
+    self: '自分で踏んでいる板の扉は通れない。相方に踏んでもらおう',
+    gate: '扉は閉まっている。同じ印の板を誰かが踏めば開く',
+    lock: '鍵がかかっている。鍵を探そう',
+    player: '相方がいて進めない',
+  };
+  function startFace(L, q) {
+    let best = 0, bl = -1;
+    DV.forEach(([dx, dy], d) => {
+      let n = 0, x = q.x + dx, y = q.y + dy;
+      while (L.grid[y] && L.grid[y][x] && L.grid[y][x] !== '#') { n++; x += dx; y += dy; }
+      if (n > bl) { bl = n; best = d; }
+    });
+    return best;
+  }
+  class Game {
+    constructor(li) { this.ver = 0; this.evId = 0; this.ev = []; this.load(li || 0); }
+    load(i) {
+      i = Math.max(0, Math.min(LEVELS.length - 1, i | 0));
+      this.li = i; this.L = parse(LEVELS[i]); this.st = initialState(this.L);
+      this.face = this.st.p.map(q => startFace(this.L, q));
+      this.hist = []; this.cleared = false; this.hintMove = null;
+      const path = solve(this.L); this.shortest = path ? path.length : null;
+      this.ver++;
+    }
+    say(to, text, extra) {
+      this.ev.push(Object.assign({ id: ++this.evId, to, text }, extra || {}));
+      if (this.ev.length > 6) this.ev.shift();
+    }
+    // a: f 前 / b 後 / l 左 / r 右 / undo / reset / hint / next / lv:<n>
+    act(who, a) {
+      if (who !== 0 && who !== 1) return;
+      if (typeof a !== 'string') return;
+      if (a.startsWith('lv:')) { this.load(+a.slice(3)); this.say(-1, `ステージ${this.li + 1}「${this.L.name}」`); return; }
+      if (a === 'next') { this.load((this.li + 1) % LEVELS.length); this.say(-1, `ステージ${this.li + 1}「${this.L.name}」`); return; }
+      if (a === 'reset') { this.load(this.li); this.say(-1, `${NAMES[who]}がやり直しを選んだ`); return; }
+      if (a === 'undo') {
+        const h = this.hist.pop(); if (!h) return;
+        this.st = h.st; this.face = h.face; this.cleared = false; this.hintMove = null; this.ver++;
+        this.say(-1, `${NAMES[who]}が1手もどした`); return;
+      }
+      if (this.cleared) return;
+      if (a === 'hint') {
+        const path = solve(this.L, this.st);
+        if (!path) { this.say(-1, 'この状態からは脱出できない。1手もどそう'); return; }
+        const m = path[0]; this.hintMove = m;
+        const d = DV.findIndex(([x, y]) => x === m.dx && y === m.dy);
+        const rel = (d - this.face[m.who] + 4) % 4;
+        const how = ['前へ進む', '右を向いて前へ進む', '後ろへ下がる', '左を向いて前へ進む'][rel];
+        this.say(-1, `ヒント: ${NAMES[m.who]} が ${how}（残り最短 ${path.length}手）`); this.ver++;
+        return;
+      }
+      if (a === 'l' || a === 'r') {
+        this.face = this.face.slice(); this.face[who] = (this.face[who] + (a === 'l' ? 3 : 1)) % 4;
+        this.hintMove = null; this.ver++; return;
+      }
+      if (a !== 'f' && a !== 'b') return;
+      const d = (this.face[who] + (a === 'b' ? 2 : 0)) % 4, [dx, dy] = DV[d];
+      const r = tryMove(this.L, this.st, who, dx, dy);
+      if (!r.state) {
+        let text = '';
+        if (r.blocked === 'color') text = this.L.grid[this.st.p[who].y + dy][this.st.p[who].x + dx] === 'R' ? '赤い床はあかだけが通れる' : '青い床はあおだけが通れる';
+        else if (r.blocked !== 'wall') text = BLOCK_MSG[r.blocked];
+        this.say(who, text, { bump: [dx, dy] }); this.ver++;
+        return;
+      }
+      this.hist.push({ st: this.st, face: this.face.slice() });
+      if (this.hist.length > 500) this.hist.shift();
+      const prev = this.st; this.st = r.state; this.hintMove = null;
+      const t = r.tile;
+      if (t === 'k') this.say(-1, `${NAMES[who]}が鍵を手に入れた！（ふたりで共有）`);
+      if (t === 'l') this.say(-1, this.st.lever ? 'ガコン…どこかの柵が開いた' : 'ガコン…どこかの柵が閉じた');
+      if (t === 'D' && this.st.opened !== prev.opened) this.say(-1, `${NAMES[who]}が鍵で扉を開けた`);
+      if ('xyzw'.includes(t)) this.say(who, t.toUpperCase() + ' の板を踏んだ。同じ印の扉が開いている');
+      if (solved(this.L, this.st)) { this.cleared = true; this.say(-1, '脱出成功！'); }
+      else if (t === 'E') this.say(who, '出口に着いた。相方を待とう');
+      this.ver++;
+    }
+    snapshot() {
+      return { li: this.li, st: this.st, face: this.face, cleared: this.cleared, shortest: this.shortest, hint: this.hintMove, ev: this.ev, ver: this.ver };
+    }
+  }
+
+  const api = { LEVELS, parse, initialState, tryMove, gateOpen, plateHeld, solved, solve, Game, DV, NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Maze = api;
 })(this);

@@ -1,0 +1,15 @@
+{
+  "name": "futari-no-meikyu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ふたりの迷宮 — 一人称・協力型の迷宮脱出ゲーム（オンライン対応）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node tools/solve.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
