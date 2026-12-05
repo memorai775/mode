@@ -6,12 +6,13 @@
 <title>ふたりの迷宮</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <style>
-/* VOICE: 二人で声をかけ合う、温かい探検ゲーム。
-   IDEA: 古い石の迷宮を、ランタン片手に一人称で歩く。画面は二つに割れ、相方の目に映るものも見える。
-   PICTURE: 左右に並ぶ二つの一人称ビュー（レトロなドット絵のレイキャスト描画）と、隅の地図。
+/* VOICE: 二人で声をかけ合う、少し緊張感のある探検。
+   IDEA: ランタンの灯りだけが頼りの、古い石造りの地下迷宮。跳んで、乗って、支え合う。
+   PICTURE: 実写寄りの3D一人称ビュー（石・木・鉄の質感、ランタンの光と影）を左右に並べる。
    COLOUR and TYPE: 苔むした深緑の石 + 朱のあか + 水色のあお + 金の仕掛け / Dela Gothic One + M PLUS Rounded 1c。
-   LAYOUT: 上に題とステージ名、中央に二つの視点、その下に操作・記録・凡例・ステージ選択。 */
+   LAYOUT: 上に題とステージ名、中央に大きな視点、その下に記録・操作・仕掛け・ステージ選択。 */
 :root{color-scheme:light dark;--bg:light-dark(#e9e4d6,#101613);--panel:light-dark(#f7f3e8,#18211d);--ink:light-dark(#1d2420,#e8eee6);--mute:light-dark(#5d675f,#9fb0a5);--line:light-dark(#d3ccb8,#2a3731);--red:#ff5a3c;--blue:#35b4ff;--gold:#e8b93c}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -21,77 +22,78 @@ h1{font:400 clamp(28px,4vw,40px)/1.05 "Dela Gothic One",sans-serif;margin:0;lett
 h1 .a{color:var(--red)}h1 .b{color:var(--blue)}
 .stage{font-weight:800;font-size:17px}.stage small{color:var(--mute);font-weight:500;font-size:15px;margin-left:6px}
 .wrap{max-width:1240px;margin:auto;padding:8px max(4vw,14px) 28px}
-.game{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;background:#070a09;padding:10px;border-radius:18px;box-shadow:0 18px 40px -18px #0009}
-.view{position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:#000}
-.view canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.game{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;background:#050706;padding:10px;border-radius:18px;box-shadow:0 18px 40px -18px #0009;touch-action:none}
+.game.solo{grid-template-columns:minmax(0,1fr)}
+.game:has(.lobby:not([hidden])){min-height:560px}
+.game:has(.lobby:not([hidden])) .view{visibility:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;border-radius:18px;display:block}
+.view{position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden}
 .view.r{box-shadow:0 0 0 3px var(--red)}.view.b{box-shadow:0 0 0 3px var(--blue)}
+.view[hidden]{display:none}
 .tag{position:absolute;left:10px;top:8px;font-weight:800;font-size:15px;color:#fff;text-shadow:0 1px 3px #000;display:flex;gap:8px;align-items:center}
 .tag i{font-style:normal;width:12px;height:12px;border-radius:50%;display:inline-block}
-.tag em{font-style:normal;font-weight:500;font-size:13px;background:#0008;padding:1px 8px;border-radius:99px}
-.msg{position:absolute;left:50%;bottom:10px;transform:translate(-50%,6px);background:#000c;color:#fff;padding:6px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;width:max-content;max-width:94%;text-align:center}
+.map{position:absolute;right:8px;top:8px;max-width:34%;height:auto;border-radius:6px}
+.msg{position:absolute;left:50%;bottom:12px;transform:translate(-50%,6px);background:#000c;color:#fff;padding:6px 14px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;width:max-content;max-width:94%;text-align:center}
 .msg.show{opacity:1;transform:translate(-50%,0)}
-.cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff6}
+.cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff8}
 .hint{margin:10px 2px 0;color:var(--mute);font-size:15px;min-height:1.6em}
 .below{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .card h2{font-size:15px;margin:0 0 8px;font-weight:800}
-.stats{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px}.stats b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}.stats span{color:var(--mute);font-size:13px}
+.stats{display:flex;flex-wrap:wrap;gap:8px 18px;margin-bottom:12px}.stats b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}.stats span{color:var(--mute);font-size:13px}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 button{font:inherit;font-weight:800;font-size:15px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:6px 10px}
 button:hover{border-color:var(--mute)}button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
 button.primary{background:var(--gold);border-color:var(--gold);color:#241a00}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:14px;align-items:center}
 .dot{width:12px;height:12px;border-radius:50%;display:inline-block;vertical-align:-1px;margin-right:6px}
-kbd{font:700 13px/1 ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:3px 5px;background:var(--bg)}
+kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:3px 5px;background:var(--bg);white-space:nowrap}
 .legend{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
-.legend li{display:grid;grid-template-columns:28px 1fr;gap:8px;align-items:center}
-.legend canvas{width:28px;height:28px;border-radius:5px;image-rendering:pixelated}
+.legend li{display:grid;grid-template-columns:18px 1fr;gap:8px;align-items:center}
+.legend i{width:18px;height:18px;border-radius:4px;display:block;box-shadow:inset 0 0 0 1px #0003}
 .levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .levels button{padding:0;font-size:16px;position:relative}
 .levels button.on{background:var(--ink);color:var(--bg)}
 .levels button.done::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--gold)}
 .pads{display:none;justify-content:space-between;gap:12px;margin-top:12px}
-.pad{display:grid;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(3,50px);gap:4px}
-.pad button{padding:0;font-size:13px;min-height:0;touch-action:manipulation;user-select:none;-webkit-user-select:none;line-height:1.1}
+.pads.one{justify-content:center}
+.pad{display:grid;grid-template-columns:repeat(4,54px);grid-template-rows:repeat(2,50px);gap:4px}
+.pad[hidden]{display:none}
+.pad button{padding:0;font-size:13px;min-height:0;touch-action:none;user-select:none;-webkit-user-select:none;line-height:1.1}
 .pad.r button{background:color-mix(in srgb,var(--red) 22%,var(--panel));border-color:color-mix(in srgb,var(--red) 50%,var(--line))}
 .pad.b button{background:color-mix(in srgb,var(--blue) 22%,var(--panel));border-color:color-mix(in srgb,var(--blue) 50%,var(--line))}
-.pad .u{grid-area:1/2}.pad .l{grid-area:2/1}.pad .d{grid-area:3/2}.pad .rt{grid-area:2/3}
-.pad .who{grid-area:2/2;display:grid;place-items:center;font-weight:800;font-size:14px}
-.game.solo{grid-template-columns:minmax(0,1fr);max-width:880px;margin:auto}
-.game:has(.lobby:not([hidden])){min-height:560px}
-.lobby{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#1d2a2499,#070a09dd);border-radius:18px;z-index:3;padding:16px;overflow:auto}
-.lobby[hidden]{display:none}
-.lobby .box{background:var(--panel);color:var(--ink);border-radius:16px;padding:22px clamp(16px,3vw,28px);width:min(520px,100%);display:grid;gap:12px;box-shadow:0 20px 50px #0008}
-.lobby h3{font:400 26px/1.1 "Dela Gothic One",sans-serif;margin:0}
-.lobby p{margin:0;color:var(--mute);font-size:15px}
-.lobby .row{display:flex;gap:8px}.lobby .row>*{flex:1}
-.lobby input{font:inherit;font-size:18px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 12px;text-transform:lowercase;letter-spacing:.15em;min-width:0}
-.lobby input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.lobby .err{color:#e0412a;font-weight:800;min-height:1.4em}
 .netbar{display:none;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 10px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;font-size:15px}
 .netbar.show{display:flex}
 .netbar b{font:400 22px/1 "Dela Gothic One",sans-serif;letter-spacing:.12em}
 .netbar .st{display:inline-flex;gap:6px;align-items:center}.netbar .st i{width:10px;height:10px;border-radius:50%;background:#888}
 .netbar .st i.on{background:#3ed37a}
 .netbar button{min-height:36px;font-size:14px}
-.view[hidden]{display:none}
-.clear{position:absolute;inset:0;display:none;place-items:center;background:#05080799;backdrop-filter:blur(2px);border-radius:18px}
+.lobby{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#0000,#050706cc);border-radius:18px;z-index:3;padding:16px;overflow:auto}
+.lobby[hidden]{display:none}
+.lobby .box{background:var(--panel);color:var(--ink);border-radius:16px;padding:22px clamp(16px,3vw,28px);width:min(520px,100%);display:grid;gap:12px;box-shadow:0 20px 50px #0008}
+.lobby h3{font:400 26px/1.1 "Dela Gothic One",sans-serif;margin:0}
+.lobby p{margin:0;color:var(--mute);font-size:15px}
+.lobby .row{display:flex;gap:8px}.lobby .row>*{flex:1}
+.lobby input{font:inherit;font-size:18px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 12px;text-transform:lowercase;letter-spacing:.15em}
+.lobby input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.lobby .err{color:#e0412a;font-weight:800;min-height:1.4em}
+.clear{position:absolute;inset:0;display:none;place-items:center;background:#05080799;backdrop-filter:blur(2px);border-radius:18px;z-index:2}
 .clear.show{display:grid}
 .clear div{background:var(--panel);color:var(--ink);border-radius:16px;padding:22px 26px;text-align:center;box-shadow:0 20px 50px #0008;max-width:90%}
 .clear h3{font:400 30px/1.1 "Dela Gothic One",sans-serif;margin:0 0 6px}
 .clear p{margin:0 0 14px;color:var(--mute)}
 @media(pointer:coarse){.pads{display:flex}}
-.pad[hidden]{display:none}.pads.one{justify-content:center}
 @media(max-width:1000px){.below{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.game{grid-template-columns:minmax(0,1fr);padding:8px;gap:8px}.pads{display:flex}.below{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:400px){.pad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,46px)}}
+@media(max-width:420px){.pad{grid-template-columns:repeat(4,44px);grid-template-rows:repeat(2,46px)}.pads{flex-wrap:wrap;justify-content:center}}
 @media(prefers-reduced-motion:reduce){.msg{transition:none}}
 </style>
 </head>
 <body>
 <header>
   <h1><span class="a">ふたり</span>の<span class="b">迷宮</span></h1>
-  <div class="stage" id="stage">ステージ 1</div>
+  <div class="stage" id="stage">読み込み中…</div>
 </header>
 <div class="wrap">
   <div class="netbar" id="netbar">
@@ -102,19 +104,20 @@ kbd{font:700 13px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
     <button id="leaveBtn">ロビーに戻る</button>
   </div>
   <div class="game" id="game">
-    <div class="view r" id="view0"><canvas id="cv0" width="320" height="200"></canvas><div class="cross"></div>
-      <div class="tag"><i style="background:var(--red)"></i>あか の視点<em id="dir0">北</em></div><div class="msg" id="msg0"></div></div>
-    <div class="view b" id="view1"><canvas id="cv1" width="320" height="200"></canvas><div class="cross"></div>
-      <div class="tag"><i style="background:var(--blue)"></i>あお の視点<em id="dir1">北</em></div><div class="msg" id="msg1"></div></div>
+    <canvas id="gl"></canvas>
+    <div class="view r" id="view0"><div class="cross"></div><canvas class="map" id="map0" width="10" height="10"></canvas>
+      <div class="tag"><i style="background:var(--red)"></i>あか の視点</div><div class="msg" id="msg0"></div></div>
+    <div class="view b" id="view1"><div class="cross"></div><canvas class="map" id="map1" width="10" height="10"></canvas>
+      <div class="tag"><i style="background:var(--blue)"></i>あお の視点</div><div class="msg" id="msg1"></div></div>
     <div class="lobby" id="lobby"><div class="box">
       <h3>どうやって遊ぶ？</h3>
-      <button class="primary" id="localBtn">同じ画面でふたりで遊ぶ</button>
+      <button class="primary" id="localBtn" disabled>同じ画面でふたりで遊ぶ</button>
       <p>1台のキーボードやスマホを、ふたりで分け合う。画面は左右に分かれる。</p>
       <hr style="border:0;border-top:1px solid var(--line);margin:4px 0">
-      <button id="createBtn">オンライン：部屋を作る</button>
-      <div class="row"><input id="codeIn" maxlength="4" placeholder="コード4文字" autocomplete="off" aria-label="部屋コード"><button id="joinBtn">部屋に入る</button></div>
+      <button id="createBtn" disabled>オンライン：部屋を作る</button>
+      <div class="row"><input id="codeIn" maxlength="4" placeholder="コード4文字" autocomplete="off" aria-label="部屋コード"><button id="joinBtn" disabled>部屋に入る</button></div>
       <p id="netNote">部屋を作るとコードが出る。相方はそのコードで入る。それぞれ自分の画面で、自分の目線だけが見える。</p>
-      <div class="err" id="lobbyErr" role="alert"></div>
+      <div class="err" id="lobbyErr" role="alert">3Dの準備中…</div>
     </div></div>
     <div class="clear" id="clear"><div>
       <h3>脱出成功！</h3>
@@ -124,33 +127,26 @@ kbd{font:700 13px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
   </div>
   <p class="hint" id="hint"></p>
   <div class="pads">
-    <div class="pad r" data-who="0" id="pad0">
-      <button class="u" data-a="f" aria-label="あか 前へ">▲<br>前</button><button class="l" data-a="l" aria-label="あか 左を向く">↺<br>左</button>
-      <span class="who" style="color:var(--red)">あか</span>
-      <button class="rt" data-a="r" aria-label="あか 右を向く">↻<br>右</button><button class="d" data-a="b" aria-label="あか 後ろへ">▼<br>後</button>
+    <div class="pad r" id="pad0" data-who="0">
+      <button data-k="l">↺<br>左</button><button data-k="f">▲<br>前</button><button data-k="r">↻<br>右</button><button data-k="j">ジャンプ</button>
+      <button data-k="c">しゃがむ</button><button data-k="b">▼<br>後</button><span style="grid-column:span 2;display:grid;place-items:center;font-weight:800;color:var(--red)">あか</span>
     </div>
-    <div class="pad b" data-who="1" id="pad1">
-      <button class="u" data-a="f" aria-label="あお 前へ">▲<br>前</button><button class="l" data-a="l" aria-label="あお 左を向く">↺<br>左</button>
-      <span class="who" style="color:var(--blue)">あお</span>
-      <button class="rt" data-a="r" aria-label="あお 右を向く">↻<br>右</button><button class="d" data-a="b" aria-label="あお 後ろへ">▼<br>後</button>
+    <div class="pad b" id="pad1" data-who="1">
+      <button data-k="l">↺<br>左</button><button data-k="f">▲<br>前</button><button data-k="r">↻<br>右</button><button data-k="j">ジャンプ</button>
+      <button data-k="c">しゃがむ</button><button data-k="b">▼<br>後</button><span style="grid-column:span 2;display:grid;place-items:center;font-weight:800;color:var(--blue)">あお</span>
     </div>
   </div>
   <div class="below">
     <div class="card">
-      <div class="stats"><div><b id="moves">0</b><span>手数</span></div><div><b id="best">–</b><span>最短</span></div><div><b id="record">–</b><span>自己ベスト</span></div><div><b id="keys">0</b><span>鍵</span></div></div>
+      <div class="stats"><div><b id="time">0:00</b><span>タイム</span></div><div><b id="record">–</b><span>自己ベスト</span></div><div><b id="keys">0</b><span>鍵</span></div></div>
       <div class="btns">
-        <button id="undoBtn">1手もどす</button>
         <button id="resetBtn">やり直し</button>
-        <button id="hintBtn" style="grid-column:1/-1">ヒント（次の一手）</button>
+        <button id="hintBtn">ヒント</button>
       </div>
     </div>
     <div class="card">
       <h2>操作</h2>
-      <div class="keys">
-        <span><span class="dot" style="background:var(--red)"></span>あか</span><span><kbd>W</kbd>前 <kbd>S</kbd>後 <kbd>A</kbd><kbd>D</kbd>向きを変える</span>
-        <span><span class="dot" style="background:var(--blue)"></span>あお</span><span><kbd>↑</kbd>前 <kbd>↓</kbd>後 <kbd>←</kbd><kbd>→</kbd>向きを変える</span>
-        <span>その他</span><span><kbd>Z</kbd>もどす <kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>
-      </div>
+      <div class="keys" id="keysHelp"></div>
     </div>
     <div class="card">
       <h2>仕掛け</h2>
@@ -164,255 +160,661 @@ kbd{font:700 13px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
   </div>
 </div>
 <script src="core.js"></script>
-<script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 {
-const M = window.Maze;
+const M = window.Maze, T = M.TILE, NAMES = M.NAMES;
 const $ = id => document.getElementById(id);
-const { NAMES, DV } = M;
 const PCOL = ['#ff5a3c', '#35b4ff'];
-const PLATE_COL = { x: '#e8b93c', y: '#b98cff', z: '#3fd6b0', w: '#ff7fbf' };
-const DIRN = ['北', '東', '南', '西'];
+const PLATE_COL = { x: '#f0b429', y: '#b07cff', z: '#2fd6a6', w: '#ff6fb5' };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const W = 320, H = 200, TS = 64;
+const WALL_H = 4.2, PIT = 7;
+const G = 15, JUMP_V = 5.6, RUN = 4.3, CROUCH_RUN = 2.0, RAD = 0.3, H_STAND = 1.7, H_CROUCH = 0.95, STEP = 0.45;
 
 let save = { done: {}, best: {} };
-try { save = Object.assign(save, JSON.parse(localStorage.getItem('futari-meikyu') || '{}')); } catch (e) {}
-const store = () => { try { localStorage.setItem('futari-meikyu', JSON.stringify(save)); } catch (e) {} };
+try { save = Object.assign(save, JSON.parse(localStorage.getItem('futari-meikyu-3d') || '{}')); } catch (e) {}
+const store = () => { try { localStorage.setItem('futari-meikyu-3d', JSON.stringify(save)); } catch (e) {} };
 
-// ---------- テクスチャ（手続き生成） ----------
-let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-function mk(draw, flip) {
-  const c = document.createElement('canvas'); c.width = c.height = TS;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
-  if (flip) { g.translate(TS, 0); g.scale(-1, 1); }
-  draw(g);
-  return { c, d: new Uint32Array(g.getImageData(0, 0, TS, TS).data.buffer) };
+// ================= 手続き生成テクスチャ（実写寄りの石・木・鉄） =================
+function noiseGen(seed) {
+  const p = new Uint8Array(512); let s = seed;
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 256; i++) p[256 + i] = p[i];
+  const hash = (x, y, P) => p[p[((x % P) + P) % P & 255] + (((y % P) + P) % P & 255)] / 255;
+  const n = (x, y, P) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = hash(xi, yi, P), b = hash(xi + 1, yi, P), c = hash(xi, yi + 1, P), d = hash(xi + 1, yi + 1, P);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  return (x, y, base, oct) => { let f = 0, amp = .5, P = base; for (let o = 0; o < oct; o++) { f += n(x * P, y * P, P) * amp; amp *= .5; P *= 2; } return f / (1 - Math.pow(.5, oct)); };
 }
-const tex = d => mk(d, false);
-function noise(g, base, amt, n = 260) {
-  g.fillStyle = base; g.fillRect(0, 0, TS, TS);
-  for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,255,255'},${rnd() * amt})`; g.fillRect(rnd() * TS | 0, rnd() * TS | 0, 2, 2); }
-}
-function stoneFloor(g, base = '#2a3a32') {
-  noise(g, base, .12);
-  g.fillStyle = '#0003'; g.fillRect(0, 0, TS, 2); g.fillRect(0, 0, 2, TS); g.fillRect(32, 0, 1, TS); g.fillRect(0, 32, TS, 1);
-}
-function letter(g, ch, col, size, y = 34) {
-  g.fillStyle = col; g.font = `800 ${size}px "M PLUS Rounded 1c",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 32, y);
-}
-
-// 人型アバター（32×32のドット絵を2倍で描く）。view: 0 正面 / 1 背中 / 2 右向き
-const LOOK = [
-  { jacket: '#e8452c', dark: '#a92a18', hair: '#6a3a22', scarf: '#ffcf3a' },
-  { jacket: '#2f8fe0', dark: '#1d5c9c', hair: '#1d1f2a', scarf: '#e9f4ff', cap: '#1d5c9c', capTop: '#2f8fe0' },
-];
-function drawPerson(g, i, view, frame) {
-  const k = LOOK[i], P = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x * 2, y * 2, w * 2, h * 2); };
-  const skin = '#f1c7a0', skinD = '#d9a57f', pants = '#2b2f3a', boot = '#3a2618', pack = '#7a5a3a', eye = '#1a1a1a', lamp = '#ffd27a', lampD = '#5a4020';
-  g.fillStyle = '#00000055'; g.beginPath(); g.ellipse(32, 62, 16, 3, 0, 0, 7); g.fill();
-  if (view === 2) {
-    // 横向き（右を向いている）
-    const st = frame ? 2 : 0;
-    P(14 - st, 24, 3, 6, pants); P(14 - st, 30, 4, 2, boot);
-    P(15 + st, 24, 3, 6, pants); P(15 + st, 30, 4, 2, boot);
-    P(10, 15, 3, 8, pack); P(12, 14, 8, 10, k.jacket); P(12, 22, 8, 2, k.dark); P(12, 13, 8, 2, k.scarf);
-    const ax = frame ? 17 : 15;
-    P(ax, 15, 3, 8, k.dark); P(ax, 23, 3, 2, skin);
-    P(ax, 25, 3, 1, lampD); P(ax, 26, 3, 3, lamp); P(ax + 1, 29, 1, 1, lampD);
-    P(13, 4, 8, 9, skin); P(21, 8, 1, 2, skin); P(13, 11, 6, 2, skinD);
-    P(12, 3, 9, 3, k.hair); P(12, 6, 4, 5, k.hair);
-    if (k.cap) { P(12, 2, 9, 3, k.capTop); P(19, 5, 4, 1, k.cap); }
-    P(18, 8, 2, 2, eye);
-    return;
+let rs = 11; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+// fn(u,v) -> [r,g,b,height] から色と法線のテクスチャを作る
+function makeTex(size, fn, normalStrength) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), img = g.createImageData(size, size), hgt = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const [r, gg, b, h] = fn(x / size, y / size), i = (y * size + x) * 4;
+    img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 255; hgt[y * size + x] = h;
   }
-  const back = view === 1;
-  const lift = frame ? 1 : 0;
-  P(12, 24, 3, 6 - lift, pants); P(12, 30 - lift, 3, 2, boot);
-  P(17, 24, 3, 6, pants); P(17, 30, 3, 2, boot);
-  P(10, 14, 12, 10, k.jacket); P(10, 22, 12, 2, k.dark);
-  if (back) P(11, 15, 10, 7, pack); else P(15, 15, 2, 7, k.dark);
-  P(7, 15 + lift, 3, 8, k.jacket); P(7, 23 + lift, 3, 2, skin);
-  P(22, 15, 3, 8, k.jacket); P(22, 23, 3, 2, skin);
-  const lx = back ? 7 : 22, ly = back ? 25 + lift : 25;
-  P(lx, ly, 3, 1, lampD); P(lx, ly + 1, 3, 3, lamp); P(lx + 1, ly + 4, 1, 1, lampD);
-  P(11, 13, 10, 2, k.scarf);
-  if (back) {
-    P(11, 3, 10, 10, k.hair);
-    if (k.cap) P(10, 2, 12, 4, k.capTop); else P(14, 12, 4, 2, k.hair);
-  } else {
-    P(11, 4, 10, 9, skin); P(11, 11, 10, 2, skinD);
-    P(10, 3, 12, 3, k.hair); P(10, 6, 2, 5, k.hair); P(20, 6, 2, 5, k.hair);
-    if (k.cap) { P(10, 1, 12, 4, k.capTop); P(9, 5, 14, 1, k.cap); }
-    P(13, 8, 2, 2, eye); P(17, 8, 2, 2, eye); P(15, 11, 2, 1, '#b06a50');
+  g.putImageData(img, 0, 0);
+  const nc = document.createElement('canvas'); nc.width = nc.height = size;
+  const ng = nc.getContext('2d'), nimg = ng.createImageData(size, size);
+  const H = (x, y) => hgt[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const nx = (H(x - 1, y) - H(x + 1, y)) * normalStrength, ny = (H(x, y - 1) - H(x, y + 1)) * normalStrength;
+    const l = Math.hypot(nx, ny, 1), i = (y * size + x) * 4;
+    nimg.data[i] = (nx / l * .5 + .5) * 255; nimg.data[i + 1] = (-ny / l * .5 + .5) * 255; nimg.data[i + 2] = (1 / l * .5 + .5) * 255; nimg.data[i + 3] = 255;
   }
+  ng.putImageData(nimg, 0, 0);
+  const map = new THREE.CanvasTexture(c), nmap = new THREE.CanvasTexture(nc);
+  for (const t of [map, nmap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, normalMap: nmap };
 }
-
-const TX = {};
+// 不規則な石積み（rows 段、横方向に継ぎ目なし）
+function masonry(rows, minW, maxW, seed) {
+  rs = seed; const layout = [];
+  for (let r = 0; r < rows; r++) {
+    const cuts = []; let x = rnd() * maxW;
+    while (x < 1 + maxW) { cuts.push(x % 1); x += minW + rnd() * (maxW - minW); }
+    cuts.sort((a, b) => a - b);
+    layout.push({ cuts, shade: cuts.map(() => .78 + rnd() * .4), hue: cuts.map(() => rnd()) });
+  }
+  return (u, v) => {
+    const rf = v * rows, r = Math.min(rows - 1, Math.floor(rf)), ly = rf - r, row = layout[r];
+    let k = 0; while (k < row.cuts.length && row.cuts[k] <= u) k++;
+    const i0 = (k - 1 + row.cuts.length) % row.cuts.length, i1 = k % row.cuts.length;
+    const dl = ((u - row.cuts[i0]) % 1 + 1) % 1, dr = ((row.cuts[i1] - u) % 1 + 1) % 1;
+    return { edgeU: Math.min(dl, dr), edgeV: Math.min(ly, 1 - ly) / rows, id: r * 97 + i0, shade: row.shade[i0], hue: row.hue[i0] };
+  };
+}
+let TEX;
 function buildTextures() {
-  seed = 7;
-  TX.wall = tex(g => {
-    noise(g, '#4a5e52', .16, 400);
-    g.fillStyle = '#1c2621';
-    for (let r = 0; r < 4; r++) { g.fillRect(0, r * 16, TS, 2); const o = r % 2 ? 0 : 16; for (let x = o; x < TS; x += 32) g.fillRect(x, r * 16, 2, 16); }
-    g.fillStyle = '#ffffff18'; for (let r = 0; r < 4; r++) g.fillRect(0, r * 16 + 2, TS, 1);
-    g.fillStyle = '#5d8a4a88'; for (let i = 0; i < 26; i++) g.fillRect(rnd() * TS | 0, 50 + rnd() * 14 | 0, 2, 2);
-  });
-  TX.ceil = tex(g => { noise(g, '#151d19', .1); g.fillStyle = '#0006'; g.fillRect(0, 0, TS, 2); g.fillRect(0, 0, 2, TS); });
-  TX.floor = tex(g => stoneFloor(g));
-  TX.R = tex(g => { stoneFloor(g, '#4a2a24'); g.strokeStyle = '#ff5a3c'; g.lineWidth = 4; g.beginPath(); g.moveTo(32, 8); g.lineTo(56, 32); g.lineTo(32, 56); g.lineTo(8, 32); g.closePath(); g.stroke(); });
-  TX.B = tex(g => { stoneFloor(g, '#22394a'); g.strokeStyle = '#35b4ff'; g.lineWidth = 4; g.beginPath(); g.moveTo(32, 8); g.lineTo(56, 32); g.lineTo(32, 56); g.lineTo(8, 32); g.closePath(); g.stroke(); });
-  TX.E = tex(g => {
-    stoneFloor(g, '#3b3a22');
-    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, '#fff3c0'); gr.addColorStop(1, '#fff3c000'); g.fillStyle = gr; g.fillRect(0, 0, TS, TS);
-    g.strokeStyle = '#ffe7a3'; g.lineWidth = 3; g.beginPath(); g.arc(32, 32, 24, 0, 7); g.stroke();
-  });
-  TX.open = tex(g => { stoneFloor(g); g.strokeStyle = '#ffffff40'; g.lineWidth = 3; g.setLineDash([6, 6]); g.strokeRect(5, 5, 54, 54); });
-  TX.doorOpen = tex(g => { stoneFloor(g); g.strokeStyle = '#8a5a32'; g.lineWidth = 5; g.strokeRect(4, 4, 56, 56); });
-  for (const p of 'xyzw') {
-    const col = PLATE_COL[p];
-    TX[p + '0'] = tex(g => { stoneFloor(g); g.fillStyle = '#0d1411'; g.fillRect(8, 8, 48, 48); g.fillStyle = col + 'aa'; g.fillRect(11, 10, 42, 40); letter(g, p.toUpperCase(), '#0d1411', 30, 31); });
-    TX[p + '1'] = tex(g => { stoneFloor(g); g.fillStyle = col; g.fillRect(0, 0, TS, TS); g.fillStyle = '#0d1411'; g.fillRect(8, 8, 48, 48); g.fillStyle = col; g.fillRect(11, 13, 42, 40); letter(g, p.toUpperCase(), '#0d1411', 30, 34); });
-    TX[p.toUpperCase()] = tex(g => {
-      g.fillStyle = '#0b100e'; g.fillRect(0, 0, TS, TS);
-      for (let i = 0; i < 5; i++) { g.fillStyle = col; g.fillRect(3 + i * 13, 0, 6, TS); g.fillStyle = '#ffffff55'; g.fillRect(3 + i * 13, 0, 2, TS); }
-      g.fillStyle = col; g.fillRect(0, 10, TS, 5); g.fillRect(0, 50, TS, 5);
-      g.fillStyle = '#0b100e'; g.beginPath(); g.arc(32, 32, 12, 0, 7); g.fill(); letter(g, p.toUpperCase(), col, 18, 33);
-    });
+  const nz = noiseGen(3), nz2 = noiseGen(9);
+  const wallM = masonry(6, .22, .42, 21);
+  const wall = makeTex(512, (u, v) => {
+    const m = wallM(u, v), e = Math.min(m.edgeU, m.edgeV);
+    const chip = nz(u + m.id * .37, v, 16, 3), mortar = .012 + chip * .01;
+    const det = nz(u, v, 8, 5), fine = nz2(u, v, 64, 3);
+    let h, r, g, b;
+    if (e < mortar) { h = .05 + fine * .05; const d = .45 + det * .3; r = 70 * d; g = 66 * d; b = 58 * d; }
+    else {
+      const bevel = Math.min(1, (e - mortar) / .02);
+      h = .45 + .35 * bevel + det * .25 + fine * .08;
+      const s = m.shade * (.72 + det * .5) * (.9 + fine * .18);
+      r = (104 + m.hue * 18) * s; g = (106 + m.hue * 8) * s; b = (100 - m.hue * 6) * s;
+      const moss = Math.max(0, nz2(u, v, 4, 4) - .58) * 3.2 * (1 - v * .4);
+      r = r * (1 - moss) + 58 * moss; g = g * (1 - moss) + 86 * moss; b = b * (1 - moss) + 40 * moss;
+    }
+    const grime = .78 + .22 * nz(u, v, 2, 3);
+    return [r * grime, g * grime, b * grime, h];
+  }, 3.2);
+  const floorM = masonry(3, .35, .6, 5);
+  const floor = makeTex(512, (u, v) => {
+    const m = floorM(u, v), e = Math.min(m.edgeU, m.edgeV), det = nz(u + 3, v, 8, 5), fine = nz2(u, v, 64, 3);
+    let h, r, g, b;
+    if (e < .01) { h = .02; r = g = b = 34; }
+    else {
+      const bevel = Math.min(1, (e - .01) / .015);
+      h = .4 + .3 * bevel + det * .2 + fine * .1;
+      const s = m.shade * (.7 + det * .45) * (.9 + fine * .15);
+      r = (100 + m.hue * 18) * s; g = (96 + m.hue * 8) * s; b = (86 - m.hue * 6) * s;
+      const wet = Math.max(0, nz(u, v, 3, 3) - .55) * 1.5; r *= 1 - wet * .35; g *= 1 - wet * .3; b *= 1 - wet * .25;
+    }
+    return [r, g, b, h];
+  }, 2.6);
+  const ceil = makeTex(256, (u, v) => { const d = nz(u, v, 4, 5), f = nz2(u, v, 32, 3); const s = 38 + d * 30 + f * 10; return [s, s * .98, s * .92, d * .8 + f * .2]; }, 4);
+  const wood = makeTex(256, (u, v) => {
+    const plank = Math.floor(u * 4), pu = u * 4 - plank, edge = Math.min(pu, 1 - pu);
+    const g1 = nz(plank * .3 + pu * .2, v, 4, 3), grain = .5 + .5 * Math.sin((pu * 3 + g1 * 6 + v * .4) * 18);
+    const s = (.62 + plank % 2 * .08 + grain * .2) * (edge < .03 ? .45 : 1);
+    return [118 * s, 78 * s, 46 * s, (edge < .03 ? 0 : .6) + grain * .25];
+  }, 3);
+  const iron = makeTex(128, (u, v) => { const d = nz(u, v, 8, 4), rust = Math.max(0, nz2(u, v, 4, 3) - .55) * 2.2; const s = 52 + d * 30; return [s + rust * 70, s + rust * 30, s + rust * 8, d]; }, 2);
+  const mk = (t, o) => new THREE.MeshStandardMaterial(Object.assign({ map: t.map, normalMap: t.normalMap, roughness: .92, metalness: 0 }, o));
+  TEX = {
+    wall: mk(wall, { normalScale: new THREE.Vector2(1.4, 1.4) }),
+    floor: mk(floor, { roughness: .85, normalScale: new THREE.Vector2(1.2, 1.2) }),
+    ceil: mk(ceil, { roughness: 1 }),
+    wood: mk(wood, { roughness: .8 }),
+    iron: mk(iron, { roughness: .45, metalness: .85 }),
+    abyss: new THREE.MeshStandardMaterial({ color: 0x050605, roughness: 1 }),
+  };
+}
+function glyphTex(ch, col) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(12, 12, 104, 104);
+  g.fillStyle = col; g.font = '800 72px "M PLUS Rounded 1c",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function runeTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.translate(128, 128); g.strokeStyle = '#fff'; g.fillStyle = '#fff';
+  g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 118, 0, 7); g.stroke();
+  g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 96, 0, 7); g.stroke();
+  for (let i = 0; i < 12; i++) { g.save(); g.rotate(i * Math.PI / 6); g.fillRect(-3, -112, 6, 14); g.restore(); }
+  g.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 4 / 5; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 70, Math.sin(a) * 70); } g.closePath(); g.lineWidth = 5; g.stroke();
+  return new THREE.CanvasTexture(c);
+}
+function gradTex() {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 128; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#000'); gr.addColorStop(1, '#fff'); g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+  return new THREE.CanvasTexture(c);
+}
+function veilTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), nz = noiseGen(5), img = g.createImageData(128, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const v = nz(x / 128, y / 128, 4, 4), i = (y * 128 + x) * 4, s = Math.pow(v, 2.2) * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = s; img.data[i + 3] = 255; }
+  g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+// ================= 3Dシーン =================
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.autoClear = false;
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x030403, 0.07);
+scene.add(new THREE.HemisphereLight(0x8fa8a0, 0x1a140c, 0.35));
+const cams = [0, 1].map(i => { const c = new THREE.PerspectiveCamera(70, 16 / 10, 0.05, 80); c.layers.enable(1 + (1 - i)); c.layers.enable(3 + i); c.rotation.order = 'YXZ'; return c; });
+scene.add(cams[0], cams[1]);
+const lobbyCam = new THREE.PerspectiveCamera(70, 2, .05, 80); lobbyCam.rotation.order = 'YXZ';
+
+// uv をメートル基準にした箱（テクスチャ1枚 = 2m 四方）
+function box(w, h, d, x, y, z) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 2, uv.getY(i) * dims[f][1] / 2); }
+  g.translate(x, y, z); return g;
+}
+function plane(w, d, x, y, z) {
+  const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2);
+  const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 2, uv.getY(i) * d / 2);
+  g.translate(x, y, z); return g;
+}
+
+// ---------- 人型アバター ----------
+const LOOK = [
+  { jacket: 0xc23a22, pants: 0x2b2a30, hair: 0x5a3320, scarf: 0xe8b020, skin: 0xe9b48f },
+  { jacket: 0x2a74c2, pants: 0x24272e, hair: 0x18181c, scarf: 0xdfe8ee, skin: 0xd9a57f, cap: 0x1d4f86 },
+];
+function avatar(i) {
+  const k = LOOK[i], mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .85 });
+  const jacket = mat(k.jacket), pants = mat(k.pants), skin = new THREE.MeshStandardMaterial({ color: k.skin, roughness: .6 }), hair = mat(k.hair), boot = mat(0x2a1a10), scarf = mat(k.scarf);
+  const root = new THREE.Group(), hips = new THREE.Group(); root.add(hips);
+  const cap = (r, l, m) => new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 6, 12), m);
+  const torso = cap(.17, .36, jacket); torso.position.y = .33; torso.scale.set(1.15, 1, .75); hips.add(torso);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(.175, .175, .06, 16), mat(0x3a2414)); belt.position.y = .1; belt.scale.set(1.1, 1, .8); hips.add(belt);
+  const neck = new THREE.Group(); neck.position.y = .62; hips.add(neck);
+  const sc = new THREE.Mesh(new THREE.TorusGeometry(.085, .045, 8, 16), scarf); sc.rotation.x = Math.PI / 2; sc.position.y = -.02; neck.add(sc);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.115, 24, 18), skin); head.position.y = .14; head.scale.set(1, 1.12, 1.02); neck.add(head);
+  const hairM = new THREE.Mesh(new THREE.SphereGeometry(.124, 24, 14, 0, Math.PI * 2, 0, Math.PI * .55), hair); hairM.position.y = .16; hairM.rotation.x = .25; neck.add(hairM);
+  const back = new THREE.Mesh(new THREE.SphereGeometry(.12, 16, 10), hair); back.position.set(0, .12, .05); back.scale.set(1, 1, .8); neck.add(back);
+  if (k.cap) {
+    const capTop = new THREE.Mesh(new THREE.SphereGeometry(.128, 20, 10, 0, Math.PI * 2, 0, Math.PI * .5), mat(k.cap)); capTop.position.y = .19; neck.add(capTop);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .015, 16, 1, false, Math.PI / 2, Math.PI), mat(k.cap)); brim.position.set(0, .2, -.08); brim.scale.set(1, 1, 1.2); neck.add(brim);
   }
-  TX.L = tex(g => { g.fillStyle = '#0b100e'; g.fillRect(0, 0, TS, TS); for (let i = 0; i < 4; i++) { g.fillStyle = '#c9a46a'; g.fillRect(4 + i * 16, 4, 9, 60); g.fillStyle = '#8a6a3a'; g.fillRect(4 + i * 16, 4, 3, 60); } g.fillStyle = '#c9a46a'; g.fillRect(0, 18, TS, 6); g.fillRect(0, 44, TS, 6); });
-  TX.D = tex(g => {
-    g.fillStyle = '#5a361a'; g.fillRect(0, 0, TS, TS);
-    for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#7a4b27' : '#875530'; g.fillRect(2 + i * 15, 2, 14, 62); }
-    g.fillStyle = '#3a2410'; g.fillRect(0, 14, TS, 4); g.fillRect(0, 46, TS, 4);
-    g.fillStyle = '#f4cf4e'; g.beginPath(); g.arc(32, 30, 6, 0, 7); g.fill(); g.fillRect(29, 30, 6, 12);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.016, 8, 6), mat(0x111111)); e.position.set(s * .042, .15, -.105); neck.add(e); }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), skin); nose.position.set(0, .12, -.118); neck.add(nose);
+  const limb = (parent, x, y, len, m, r) => {
+    const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g);
+    const a = cap(r, len, m); a.position.y = -len / 2 - r * .6; g.add(a);
+    const g2 = new THREE.Group(); g2.position.y = -len - r * 1.2; g.add(g2);
+    return [g, g2];
+  };
+  const arms = [-1, 1].map(s => { const [sh, el] = limb(hips, s * .23, .52, .22, jacket, .055); const fa = cap(.048, .2, jacket); fa.position.y = -.13; el.add(fa); const hand = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), skin); hand.position.y = -.28; el.add(hand); return { sh, el }; });
+  const legs = [-1, 1].map(s => { const [hp, kn] = limb(hips, s * .1, 0, .3, pants, .075); const sh = cap(.065, .28, pants); sh.position.y = -.18; kn.add(sh); const b = new THREE.Mesh(new THREE.BoxGeometry(.11, .09, .24), boot); b.position.set(0, -.38, -.04); kn.add(b); return { hp, kn }; });
+  const lan = new THREE.Group(); lan.position.y = -.33; arms[1].el.add(lan);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .11, 12), new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xffb04a, emissiveIntensity: 3, roughness: .3 })); glass.position.y = -.08; lan.add(glass);
+  const ironM = new THREE.MeshStandardMaterial({ color: 0x2b2622, metalness: .8, roughness: .5 });
+  for (const y of [-.02, -.14]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .02, 12), ironM); c.position.y = y; lan.add(c); }
+  root.traverse(o => { if (o.isMesh) { o.layers.set(1 + i); o.receiveShadow = true; } });
+  hips.position.y = .95;
+  return { root, hips, neck, arms, legs, phase: 0, crouch: 0 };
+}
+function animateAvatar(A, dt, st) {
+  const sp = st.mv ? 1 : 0;
+  A.phase += dt * (st.cr ? 6 : 9) * sp;
+  A.crouch += ((st.cr ? 1 : 0) - A.crouch) * Math.min(1, dt * 12);
+  const sw = Math.sin(A.phase) * .65 * sp, c = A.crouch, air = st.air ? 1 : 0;
+  A.hips.position.y = .95 - c * .42 - (sp ? Math.abs(Math.cos(A.phase)) * .03 : 0);
+  A.hips.rotation.x = -c * .35;
+  A.neck.rotation.x = c * .3;
+  A.legs.forEach((l, j) => {
+    const s = j ? -1 : 1;
+    l.hp.rotation.x = s * sw * (1 - air) - c * 1.15 - air * .6 * (j ? 1 : .3);
+    l.kn.rotation.x = Math.max(0, -s * sw * .9) * (1 - air) + c * 1.8 + air * .9;
   });
-  // 人型: TX.pp[player][view 0正面 1背中 2右 3左][frame]
-  TX.pp = [0, 1].map(i => [0, 1, 2, 3].map(v => [0, 1].map(f => mk(g => drawPerson(g, i, v === 3 ? 2 : v, f), v === 3))));
-  TX.key = tex(g => {
-    g.translate(32, 36); g.rotate(-.5); g.strokeStyle = '#f4cf4e'; g.fillStyle = '#f4cf4e'; g.lineWidth = 6;
-    g.beginPath(); g.arc(-12, 0, 9, 0, 7); g.stroke(); g.fillRect(-4, -3, 26, 6); g.fillRect(14, 0, 5, 10); g.fillRect(5, 0, 5, 7);
-  });
-  TX.star = tex(g => {
-    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, '#fff6d0'); gr.addColorStop(.5, '#ffe7a366'); gr.addColorStop(1, '#ffe7a300');
-    g.fillStyle = gr; g.fillRect(0, 0, TS, TS);
-    g.beginPath(); for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 4 / 5; g[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * 16, 32 + Math.sin(a) * 16); }
-    g.closePath(); g.fillStyle = '#ffe7a3'; g.fill();
-  });
-  for (const on of [0, 1]) TX['lever' + on] = tex(g => {
-    g.fillStyle = '#2a2018'; g.fillRect(18, 52, 28, 10);
-    const a = on ? .6 : -.6; g.strokeStyle = '#c9a46a'; g.lineWidth = 6; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(32, 56); g.lineTo(32 + Math.sin(a) * 34, 56 - Math.cos(a) * 34); g.stroke();
-    g.fillStyle = on ? '#7dffa8' : '#ff7b6b'; g.beginPath(); g.arc(32 + Math.sin(a) * 34, 56 - Math.cos(a) * 34, 7, 0, 7); g.fill();
+  A.arms.forEach((a, j) => {
+    const s = j ? 1 : -1;
+    a.sh.rotation.x = (j === 1 ? -.35 : s * sw * .8) - air * .9 * (j ? .3 : 1);
+    a.sh.rotation.z = (j ? -1 : 1) * (.08 + air * .3);
+    a.el.rotation.x = j === 1 ? -.6 : -.25 - Math.abs(sw) * .2;
   });
 }
 
-// ---------- 表示用の状態（サーバー／ホスト／ローカルから届くスナップショット） ----------
-let snap = null, L = null, Lli = -1, av = null, seen = null, lastEv = 0, wasCleared = false;
-let mode = null;          // 'local' | 'online'
-let me = -1;              // オンラインでの自分の役 (0 あか / 1 あお)
-let net = null;           // { send(a), leave() }
-let showMap = true;
-const TINT = [[1.08, .9, .74], [.8, .94, 1.1]];
-const angOf = f => (f - 1) * Math.PI / 2;
+// ---------- ステージの組み立て ----------
+let level = null;
+const lanterns = [0, 1].map(() => {
+  const l = new THREE.PointLight(0xffd2a0, 13, 16, 1.6); l.castShadow = true;
+  l.shadow.mapSize.set(512, 512); l.shadow.camera.near = .2; l.shadow.camera.far = 16; l.shadow.bias = -.004; l.shadow.radius = 3;
+  scene.add(l); return l;
+});
+const avatars = [avatar(0), avatar(1)];
+avatars.forEach(a => scene.add(a.root));
+// 一人称の手元（自分のランタン）
+const handViews = [0, 1].map(i => {
+  const g = new THREE.Group();
+  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.05, .3, 4, 10), new THREE.MeshStandardMaterial({ color: LOOK[i].jacket, roughness: .85 }));
+  sleeve.rotation.x = 1.25; sleeve.position.set(.02, -.06, .2); g.add(sleeve);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(.04, 12, 10), new THREE.MeshStandardMaterial({ color: LOOK[i].skin, roughness: .6 })); hand.position.set(0, 0, 0); g.add(hand);
+  const ironM = new THREE.MeshStandardMaterial({ color: 0x2b2622, metalness: .8, roughness: .5 });
+  const bail = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .07, 6), ironM); bail.position.set(0, -.05, 0); g.add(bail);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, .09, 14), new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc070, emissiveIntensity: 2.5 })); glass.position.set(0, -.14, 0); g.add(glass);
+  for (const y of [-.09, -.19]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .016, 14), ironM); c.position.set(0, y, 0); g.add(c); }
+  for (let k = 0; k < 4; k++) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .1, 4), ironM); r.position.set(Math.cos(k * 1.57) * .042, -.14, Math.sin(k * 1.57) * .042); g.add(r); }
+  g.position.set(.3, -.12, -.55);
+  g.traverse(o => { if (o.isMesh) o.layers.set(3 + i); });
+  cams[i].add(g); return g;
+});
+
+function disposeLevel() {
+  if (!level) return;
+  scene.remove(level.root);
+  level.root.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  level = null;
+}
+function buildLevel(li) {
+  disposeLevel();
+  const L = M.parse(M.LEVELS[li]), root = new THREE.Group();
+  const lv = { L, li, root, gates: [], plates: [], keys: [], levers: [], plats: [], veils: [], lights: [], runes: [] };
+  const walls = [], floorsTop = [], floorSides = [], beams = [];
+  const at = (x, y) => (L.grid[y] && L.grid[y][x]) || '#';
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    const c = at(x, y), cx = (x + .5) * T, cz = (y + .5) * T;
+    if (c === '#') {
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => at(x + dx, y + dy) !== '#');
+      if (near) walls.push(box(T, WALL_H + PIT, T, cx, (WALL_H - PIT) / 2, cz));
+      continue;
+    }
+    if (c === '_' || c === 'm' || c === '=') {
+      if (c === '=') beams.push(M.beamAxis(L, x, y) === 'x' ? box(T, .22, .36, cx, -.11, cz) : box(.36, .22, T, cx, -.11, cz));
+      continue;
+    }
+    const top = c === 'h' ? .7 : c === 'H' ? 2 : 0;
+    floorSides.push(box(T, top + PIT, T, cx, (top - PIT) / 2, cz));
+    floorsTop.push(plane(T, T, cx, top + .002, cz));
+  }
+  const add = (geos, mat, shadow) => { if (!geos.length) return; const m = new THREE.Mesh(mergeGeometries(geos), mat); m.receiveShadow = true; m.castShadow = !!shadow; root.add(m); return m; };
+  add(walls, TEX.wall, true); add(floorSides, TEX.wall, true); add(floorsTop, TEX.floor, false); add(beams, TEX.wood, true);
+  const ceil = new THREE.Mesh(plane(L.w * T, L.h * T, L.w * T / 2, WALL_H, L.h * T / 2), TEX.ceil); ceil.material.side = THREE.DoubleSide; root.add(ceil);
+  root.add(new THREE.Mesh(plane(L.w * T, L.h * T, L.w * T / 2, -PIT + .01, L.h * T / 2), TEX.abyss));
+
+  const passNS = (x, y) => at(x - 1, y) === '#' && at(x + 1, y) === '#';
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    const c = at(x, y), cx = (x + .5) * T, cz = (y + .5) * T;
+    const orient = g => { g.position.set(cx, 0, cz); if (!passNS(x, y)) g.rotation.y = Math.PI / 2; root.add(g); return g; };
+    if ('XYZW'.includes(c)) {
+      const col = PLATE_COL[c.toLowerCase()], g = new THREE.Group(), bars = new THREE.Group(); g.add(bars);
+      for (let i = 0; i < 9; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, WALL_H, 8), TEX.iron); b.position.set(-.88 + i * .22, WALL_H / 2, 0); b.castShadow = true; bars.add(b); }
+      for (const yy of [.5, 2.2, 3.9]) { const b = new THREE.Mesh(box(1.96, .08, .07, 0, yy, 0), TEX.iron); b.castShadow = true; bars.add(b); }
+      const band = new THREE.Mesh(new THREE.BoxGeometry(1.96, .06, .09), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.6 })); band.position.y = 1.15; bars.add(band);
+      const gt = glyphTex(c, col), sm = new THREE.MeshStandardMaterial({ map: gt, emissive: 0xffffff, emissiveMap: gt, emissiveIntensity: 1.2 });
+      for (const z of [-.06, .06]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(.42, .42), sm); s.position.set(0, 1.45, z); s.rotation.y = z < 0 ? Math.PI : 0; bars.add(s); }
+      lv.gates.push({ c, x, y, g: orient(g), bars, open: 0 });
+    } else if (c === 'L') {
+      const g = new THREE.Group(), bars = new THREE.Group(); g.add(bars);
+      for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(box(.3, 2.6, .12, -.8 + i * .4, 1.3, 0), TEX.wood); b.castShadow = true; bars.add(b); }
+      for (const yy of [.6, 2.0]) { const b = new THREE.Mesh(box(1.96, .2, .1, 0, yy, .1), TEX.wood); b.castShadow = true; bars.add(b); }
+      lv.gates.push({ c, x, y, g: orient(g), bars, open: 0, depth: 2.7 });
+    } else if (c === 'D') {
+      const g = new THREE.Group(), bars = new THREE.Group(); g.add(bars);
+      const d = new THREE.Mesh(box(1.96, WALL_H, .2, 0, WALL_H / 2, 0), TEX.wood); d.castShadow = true; bars.add(d);
+      for (const yy of [.6, 2, 3.4]) bars.add(new THREE.Mesh(box(1.98, .1, .24, 0, yy, 0), TEX.iron));
+      const lock = new THREE.Mesh(new THREE.BoxGeometry(.2, .26, .28), new THREE.MeshStandardMaterial({ color: 0xd8a93a, metalness: 1, roughness: .35 })); lock.position.y = 1.3; bars.add(lock);
+      lv.gates.push({ c, x, y, g: orient(g), bars, open: 0, up: true });
+    } else if ('xyzw'.includes(c)) {
+      const col = PLATE_COL[c], g = new THREE.Group();
+      g.add(new THREE.Mesh(box(1.5, .06, 1.5, 0, .03, 0), TEX.iron));
+      const pm = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: .6, roughness: .5, emissive: col, emissiveMap: glyphTex(c.toUpperCase(), '#fff'), emissiveIntensity: .5 });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, .08, 1.3), [TEX.iron, TEX.iron, pm, TEX.iron, TEX.iron, TEX.iron]); top.position.y = .08; top.receiveShadow = true; g.add(top);
+      g.position.set(cx, 0, cz); root.add(g);
+      lv.plates.push({ c, top, pm });
+    } else if (c === 'R' || c === 'B') {
+      const col = c === 'R' ? PCOL[0] : PCOL[1], tex = veilTex();
+      const v = new THREE.Mesh(new THREE.BoxGeometry(T * .98, WALL_H, T * .98), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .3, alphaMap: tex, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      v.position.set(cx, WALL_H / 2, cz); root.add(v);
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(T * .9, T * .9), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false })); fl.rotation.x = -Math.PI / 2; fl.position.set(cx, .01, cz); root.add(fl);
+      lv.veils.push(tex);
+    } else if (c === 'k') {
+      const g = new THREE.Group(), gold = new THREE.MeshStandardMaterial({ color: 0xe8b84a, metalness: 1, roughness: .28, emissive: 0x3a2400, emissiveIntensity: .6 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.09, .025, 10, 20), gold); ring.position.y = .15; g.add(ring);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .3, 8), gold); shaft.position.y = -.09; g.add(shaft);
+      for (const yy of [-.2, -.14]) { const t = new THREE.Mesh(new THREE.BoxGeometry(.07, .03, .025), gold); t.position.set(.04, yy, 0); g.add(t); }
+      g.position.set(cx, 1.1, cz); root.add(g);
+      const l = new THREE.PointLight(0xffc860, 2.5, 4, 2); l.position.set(cx, 1.2, cz); root.add(l);
+      lv.keys.push({ g, l, i: L.keys.findIndex(k => k.x === x && k.y === y) });
+    } else if (c === 'l') {
+      const g = new THREE.Group(); g.position.set(cx, 0, cz); root.add(g);
+      g.add(new THREE.Mesh(box(.5, .3, .5, 0, .15, 0), TEX.wall));
+      const pivot = new THREE.Group(); pivot.position.y = .3; g.add(pivot);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .8, 8), TEX.iron); rod.position.y = .4; pivot.add(rod);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 10), new THREE.MeshStandardMaterial({ color: 0xb02a1a, roughness: .4 })); knob.position.y = .82; pivot.add(knob);
+      lv.levers.push({ pivot, knob, a: -.7 });
+    } else if (c === 'E') {
+      const rune = new THREE.Mesh(new THREE.CircleGeometry(.85, 48), new THREE.MeshBasicMaterial({ color: 0xffe29a, alphaMap: runeTex(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      rune.rotation.x = -Math.PI / 2; rune.position.set(cx, .02, cz); root.add(rune);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(.7, .85, WALL_H, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd98a, alphaMap: gradTex(), transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      beam.position.set(cx, WALL_H / 2, cz); root.add(beam);
+      const l = new THREE.PointLight(0xffd27a, 10, 9, 1.8); l.position.set(cx, 1.4, cz); root.add(l);
+      lv.runes.push(rune);
+    }
+  }
+  L.lanes.forEach(lane => {
+    const g = new THREE.Group();
+    const slab = new THREE.Mesh(box(1.8, .5, 1.8, 0, -.25, 0), TEX.wall); slab.castShadow = true; slab.receiveShadow = true; g.add(slab);
+    const top = new THREE.Mesh(plane(1.8, 1.8, 0, .002, 0), TEX.floor); top.receiveShadow = true; g.add(top);
+    const glow = new THREE.MeshStandardMaterial({ color: 0x0a2a26, emissive: 0x39e6c9, emissiveIntensity: 2 });
+    for (const [w, d, x, z] of [[1.82, .04, 0, .9], [1.82, .04, 0, -.9], [.04, 1.82, .9, 0], [.04, 1.82, -.9, 0]]) { const e = new THREE.Mesh(new THREE.BoxGeometry(w, .05, d), glow); e.position.set(x, -.03, z); g.add(e); }
+    root.add(g); lv.plats.push({ lane, g });
+  });
+  // 壁の松明（最大4つ）
+  const spots = [];
+  for (let y = 1; y < L.h - 1; y++) for (let x = 1; x < L.w - 1; x++) {
+    if (!'.'.includes(at(x, y))) continue;
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) if (at(x + dx, y + dy) === '#' && at(x - dx, y - dy) !== '#') { spots.push({ x, y, dx, dy }); break; }
+  }
+  const picked = [];
+  for (const s of spots) if (picked.length < 4 && picked.every(p => Math.hypot(p.x - s.x, p.y - s.y) > 4.5)) picked.push(s);
+  picked.forEach(s => {
+    const px = (s.x + .5 + s.dx * .46) * T, pz = (s.y + .5 + s.dy * .46) * T;
+    const g = new THREE.Group(); g.position.set(px, 2.3, pz); root.add(g);
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(.05, .03, .35, 8), TEX.iron));
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(.07, .22, 10), new THREE.MeshBasicMaterial({ color: 0xffa040 })); fl.position.y = .27; g.add(fl);
+    const l = new THREE.PointLight(0xff8a30, 6, 10, 1.8); l.position.set(px - s.dx * .3, 2.6, pz - s.dy * .3); root.add(l);
+    lv.lights.push({ l, base: 6, ph: Math.random() * 10 });
+  });
+  scene.add(root);
+  level = lv;
+  renderLegend(L);
+  return lv;
+}
+
+// ================= 物理（自分で操作するプレイヤー） =================
+function mkBody(L, who) {
+  const s = L.starts[who], x = (s.x + .5) * T, z = (s.y + .5) * T;
+  return { x, y: 0, z, yaw: startYaw(L, who), pitch: 0, vy: 0, ground: true, cr: 0, mv: 0, air: 0, onPartner: false, plat: -1, safe: { x, y: 0, z } };
+}
+function startYaw(L, who) {
+  const s = L.starts[who]; let best = 0, bl = -1;
+  [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], d) => { let n = 0, x = s.x + dx, y = s.y + dy; while (L.grid[y] && L.grid[y][x] && L.grid[y][x] !== '#') { n++; x += dx; y += dy; } if (n > bl) { bl = n; best = d; } });
+  return -best * Math.PI / 2;
+}
+const heightOf = b => b.cr ? H_CROUCH : H_STAND;
+let wstate = { held: [], lever: false, opened: 0, got: 0, keys: 0, t0: 0 };
+let testOff = 0;
+function worldTime() { return ((Date.now() + clockOff + testOff) - (snap ? snap.t0 : 0)) / 1000; }
+
+function supports(L, b, who, partner, tol) {
+  let best = -Infinity, kind = null, plat = -1;
+  const pl = [b, partner];
+  const x0 = Math.floor((b.x - RAD) / T), x1 = Math.floor((b.x + RAD) / T), z0 = Math.floor((b.z - RAD) / T), z1 = Math.floor((b.z + RAD) / T);
+  for (let ty = z0; ty <= z1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    const top = M.tileTop(L, wstate, pl, who, tx, ty);
+    if (top !== Infinity && top > best && top <= b.y + tol) { best = top; kind = 'tile'; }
+    if (L.grid[ty] && L.grid[ty][tx] === '=') {
+      const ax = M.beamAxis(L, tx, ty), off = ax === 'x' ? Math.abs(b.z - (ty + .5) * T) : Math.abs(b.x - (tx + .5) * T);
+      const along = ax === 'x' ? b.x >= tx * T && b.x < (tx + 1) * T : b.z >= ty * T && b.z < (ty + 1) * T;
+      if (along && off < .26 && 0 > best && 0 <= b.y + tol) { best = 0; kind = 'beam'; }
+    }
+  }
+  const t = worldTime();
+  L.lanes.forEach((lane, i) => {
+    const p = M.platformPos(lane, t);
+    if (Math.abs(b.x / T - p.x) < .45 + .09 && Math.abs(b.z / T - p.y) < .45 + .09 && 0 > best && 0 <= b.y + tol) { best = 0; kind = 'plat'; plat = i; }
+  });
+  if (partner) {
+    const top = partner.y + heightOf(partner);
+    if (Math.hypot(b.x - partner.x, b.z - partner.z) < .5 && top > best && top <= b.y + tol) { best = top; kind = 'partner'; }
+  }
+  return { top: best, kind, plat };
+}
+function blocked(L, b, who, partner, nx, nz) {
+  const pl = [{ x: nx, z: nz }, partner];
+  const x0 = Math.floor((nx - RAD) / T), x1 = Math.floor((nx + RAD) / T), z0 = Math.floor((nz - RAD) / T), z1 = Math.floor((nz + RAD) / T);
+  for (let ty = z0; ty <= z1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    const top = M.tileTop(L, wstate, pl, who, tx, ty);
+    if (top > b.y + STEP) return { tx, ty, top };
+  }
+  return null;
+}
+const lastBlockMsg = [0, 0];
+function stepBody(L, b, who, partner, inp, dt) {
+  b.yaw += (inp.turn || 0) * dt * 2.6;
+  const sp = b.cr ? CROUCH_RUN : RUN;
+  const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
+  let mx = fx * inp.fwd + rx * (inp.strafe || 0), mz = fz * inp.fwd + rz * (inp.strafe || 0);
+  const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
+  b.mv = ml > .05 ? 1 : 0;
+  let dx = mx * sp * dt, dz = mz * sp * dt;
+  // 動く床に乗っていたら一緒に運ばれる
+  // 前回からの床の実際の移動量だけ運ぶ（フレームが遅くてもずれない）
+  if (b.plat >= 0 && b.ground && b.pp) {
+    const p1 = M.platformPos(L.lanes[b.plat], worldTime());
+    dx += (p1.x - b.pp.x) * T; dz += (p1.y - b.pp.y) * T;
+  }
+  const tryAxis = (nx, nz) => {
+    const hit = blocked(L, b, who, partner, nx, nz);
+    if (hit) {
+      const c = L.grid[hit.ty][hit.tx], now = performance.now();
+      if (now - lastBlockMsg[who] > 2500 && b.mv) {
+        let t = '';
+        if ('XYZW'.includes(c)) t = `${c} の扉は閉まっている。同じ印の板に誰かが乗れば開く`;
+        else if (c === 'R' && who === 1) t = '赤い結界は、あかだけが通れる';
+        else if (c === 'B' && who === 0) t = '青い結界は、あおだけが通れる';
+        else if (c === 'L') t = '柵が閉まっている。どこかのレバーで開く';
+        else if (c === 'H') t = '高くて届かない。相方にしゃがんでもらい、背中から跳ぼう';
+        else if (c === 'h') t = 'ジャンプで跳び乗れる';
+        if (t) { lastBlockMsg[who] = now; say(who, t); }
+      }
+      return false;
+    }
+    if (partner) {
+      const d = Math.hypot(nx - partner.x, nz - partner.z);
+      if (d < RAD * 2 && b.y < partner.y + heightOf(partner) - .2 && partner.y < b.y + heightOf(b) - .1) {
+        if (d < Math.hypot(b.x - partner.x, b.z - partner.z)) return false;
+      }
+    }
+    return true;
+  };
+  if (tryAxis(b.x + dx, b.z)) b.x += dx;
+  if (tryAxis(b.x, b.z + dz)) b.z += dz;
+  if (inp.jump && b.ground) { b.vy = JUMP_V; b.ground = false; }
+  inp.jump = false;
+  b.cr = inp.crouch ? 1 : 0;
+  b.vy -= G * dt;
+  const tol = b.onPartner ? .95 : STEP;
+  const s = supports(L, b, who, partner, tol);
+  const ny = b.y + b.vy * dt;
+  if (s.top > -Infinity && ny <= s.top + .001 && b.vy <= 0) { b.y = s.top; b.vy = 0; b.ground = true; }
+  else if (s.top > -Infinity && b.ground && s.top > b.y && s.top - b.y <= tol) { b.y = s.top; b.vy = 0; b.ground = true; }
+  else { b.y = ny; b.ground = false; }
+  b.onPartner = b.ground && s.kind === 'partner';
+  b.plat = b.ground && s.kind === 'plat' ? s.plat : -1;
+  b.pp = b.plat >= 0 ? M.platformPos(L.lanes[b.plat], worldTime()) : null;
+  b.air = b.ground ? 0 : 1;
+  if (b.ground && s.kind === 'tile') {
+    const tx = Math.floor(b.x / T), tz = Math.floor(b.z / T);
+    if (M.tileTop(L, wstate, [], who, tx, tz) === s.top) b.safe = { x: (tx + .5) * T, y: s.top, z: (tz + .5) * T };
+  }
+  if (b.y < -5) {
+    b.x = b.safe.x; b.y = b.safe.y; b.z = b.safe.z; b.vy = 0; b.ground = true;
+    say(who, '落ちてしまった！ 直前の足場に戻った');
+  }
+}
+
+// ================= 状態・通信 =================
+let mode = null, me = -1, net = null, snap = null, clockOff = 0, lastEv = 0, wasCleared = false, curEpoch = -1;
+const bodies = [null, null];
+const shownP = [null, null];
+const inputs = [0, 1].map(() => ({ fwd: 0, strafe: 0, turn: 0, jump: false, crouch: false }));
+let seen = [null, null], tipIdx = 0;
 const shown = () => mode === 'online' ? [me] : [0, 1];
+const controlled = () => mode === 'online' ? [me] : mode === 'local' ? [0, 1] : [];
 
 function applySnap(s, online) {
-  const prev = snap; snap = s;
-  if (s.li !== Lli) { L = M.parse(M.LEVELS[s.li]); Lli = s.li; prev && (prev.st = null); }
-  const reset = !prev || !prev.st || s.li !== prev.li || (s.st.moves === 0 && prev.st.moves !== 0);
-  if (reset) {
+  if (!level || s.li !== level.li) buildLevel(s.li);
+  const L = level.L;
+  const fresh = s.epoch !== curEpoch || !snap;
+  snap = s; wstate = s;
+  if (mode !== 'local') { const off = s.now - Date.now(); clockOff = fresh ? off : clockOff * .9 + off * .1; }
+  if (fresh) {
+    curEpoch = s.epoch;
+    for (const i of controlled()) bodies[i] = mkBody(L, i);
+    [0, 1].forEach(i => { shownP[i] = controlled().includes(i) ? bodies[i] : Object.assign({}, s.pl[i]); });
     seen = [new Uint8Array(L.w * L.h), new Uint8Array(L.w * L.h)];
-    av = s.st.p.map((q, i) => ({ x: { f: q.x + .5, t: q.x + .5 }, y: { f: q.y + .5, t: q.y + .5 }, a: { f: angOf(s.face[i]), t: angOf(s.face[i]) }, t0: 0, bump: 0, bd: [0, 0] }));
-    renderLegend(); renderLevels();
+    lastEv = s.ev.length ? s.ev[s.ev.length - 1].id : 0; tipIdx = 0;
     $('stage').textContent = 'ステージ ' + (s.li + 1);
     const sm = document.createElement('small'); sm.textContent = L.name; $('stage').append(sm);
     $('hint').textContent = M.LEVELS[s.li].hint;
-  } else {
-    s.st.p.forEach((q, i) => {
-      const a = av[i];
-      let da = ((s.face[i] - prev.face[i]) % 4 + 4) % 4; if (da === 3) da = -1;
-      if (q.x + .5 !== a.x.t || q.y + .5 !== a.y.t || da) retarget(i, q.x + .5, q.y + .5, a.a.t + da * Math.PI / 2);
-    });
+    renderLevels();
   }
-  // 新しい出来事（メッセージ・ぶつかり）
   for (const e of s.ev) {
     if (e.id <= lastEv) continue;
-    if (e.bump && av[e.to]) { av[e.to].bump = performance.now(); av[e.to].bd = e.bump; }
-    if (e.text) {
-      if (e.to === -1) shown().forEach(w => say(w, e.text));
-      else if (shown().includes(e.to)) say(e.to, e.text);
-    }
+    if (e.text) { if (e.to === -1) shown().forEach(w => say(w, e.text)); else if (shown().includes(e.to)) say(e.to, e.text); }
   }
-  lastEv = s.ev.length ? Math.max(lastEv, s.ev[s.ev.length - 1].id) : lastEv;
-  if (reset) lastEv = s.ev.length ? s.ev[s.ev.length - 1].id : lastEv;
-  // オンライン状態
+  if (s.ev.length) lastEv = Math.max(lastEv, s.ev[s.ev.length - 1].id);
   if (online) [0, 1].forEach(i => $('on' + i).classList.toggle('on', !!online[i]));
-  // クリア
   if (s.cleared && !wasCleared) {
     save.done[s.li] = true;
-    if (!save.best[s.li] || s.st.moves < save.best[s.li]) save.best[s.li] = s.st.moves;
+    if (!save.best[s.li] || s.clearTime < save.best[s.li]) save.best[s.li] = s.clearTime;
     store(); renderLevels();
-    const last = s.li === M.LEVELS.length - 1;
-    $('clearMsg').textContent = `${s.st.moves}手で脱出（最短 ${s.shortest}手）` + (s.st.moves === s.shortest ? ' — 完璧なコンビ！' : '');
-    $('nextBtn').textContent = last ? '最初のステージへ' : '次のステージへ';
-    setTimeout(() => { if (snap.cleared) { $('clear').classList.add('show'); $('nextBtn').focus(); } }, 380);
+    $('clearMsg').textContent = `タイム ${fmt(s.clearTime)}（自己ベスト ${fmt(save.best[s.li])}）`;
+    $('nextBtn').textContent = s.li === M.LEVELS.length - 1 ? '最初のステージへ' : '次のステージへ';
+    setTimeout(() => { if (snap && snap.cleared) { $('clear').classList.add('show'); if (document.exitPointerLock) document.exitPointerLock(); $('nextBtn').focus(); } }, 500);
   }
   if (!s.cleared) $('clear').classList.remove('show');
   wasCleared = s.cleared;
-  updateHud();
+  $('keys').textContent = s.keys;
+  $('record').textContent = save.best[s.li] ? fmt(save.best[s.li]) : '–';
 }
-
-function updateHud() {
-  if (!snap) return;
-  $('moves').textContent = snap.st.moves;
-  $('best').textContent = snap.shortest ?? '–';
-  $('record').textContent = save.best[snap.li] ?? '–';
-  $('keys').textContent = snap.st.keys;
-  snap.face.forEach((f, i) => $('dir' + i).textContent = DIRN[f] + 'を向いている');
-}
+const fmt = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function renderLevels() {
   $('levels').innerHTML = M.LEVELS.map((lv, i) =>
     `<button class="${snap && i === snap.li ? 'on' : ''} ${save.done[i] ? 'done' : ''}" data-i="${i}" aria-label="ステージ${i + 1} ${lv.name}">${i + 1}</button>`).join('');
 }
 function say(who, text) {
-  const t = $('msg' + who); t.textContent = text; t.classList.add('show');
-  clearTimeout(say['h' + who]); say['h' + who] = setTimeout(() => t.classList.remove('show'), 2200);
+  const t = $('msg' + who); if (!t) return; t.textContent = text; t.classList.add('show');
+  clearTimeout(say['h' + who]); say['h' + who] = setTimeout(() => t.classList.remove('show'), 2600);
 }
-
-function cur(o, k) { return o.f + (o.t - o.f) * k; }
-function ease(now, a) { const k = reduce ? 1 : Math.min(1, (now - a.t0) / 140); return 1 - (1 - k) * (1 - k); }
-function retarget(i, nx, ny, na) {
-  const a = av[i], now = performance.now(), k = ease(now, a);
-  for (const [o, v] of [[a.x, nx], [a.y, ny], [a.a, na]]) { o.f = cur(o, k); o.t = v; }
-  a.t0 = now;
+const LEG = [
+  ['xyzw', PLATE_COL.x, '感圧板 — 乗っている間、同じ印の扉が開く'],
+  ['XYZW', '#7d8a90', '鉄格子の扉 — 相方が板に乗ると開く'],
+  ['R', PCOL[0], '赤い結界 — あかだけ通れる'],
+  ['B', PCOL[1], '青い結界 — あおだけ通れる'],
+  ['_', '#111', '穴 — 跳びこえる。落ちたら直前の足場へ'],
+  ['=', '#8a5a32', '平均台 — 細い橋。慎重に'],
+  ['h', '#8c8a80', '段差 — ジャンプで跳び乗れる'],
+  ['H', '#b8b4a6', '高い足場 — 相方を踏み台にして登る'],
+  ['m', '#39e6c9', '動く床 — 乗ると運んでくれる'],
+  ['l', '#b02a1a', 'レバー — 触れるたびに柵が開閉'],
+  ['L', '#8a5a32', '木の柵'],
+  ['k', '#e8b84a', '鍵 — ふたりで共有'],
+  ['D', '#5a361a', '鍵の扉 — 近づくと鍵で開く'],
+  ['E', '#ffe29a', '出口 — ふたりとも立てばクリア'],
+];
+function renderLegend(L) {
+  const flat = L.grid.flat().join('');
+  $('legend').innerHTML = LEG.filter(([chars]) => [...chars].some(c => flat.includes(c))).map(([, col, t]) => `<li><i style="background:${col}"></i><span>${t}</span></li>`).join('');
+}
+function keysHelp() {
+  $('keysHelp').innerHTML = mode === 'online'
+    ? `<span><span class="dot" style="background:${PCOL[me]}"></span>${NAMES[me]}</span><span><kbd>W</kbd><kbd>S</kbd>前後 <kbd>A</kbd><kbd>D</kbd>横 <kbd>←</kbd><kbd>→</kbd>向き</span>
+       <span>動作</span><span><kbd>Space</kbd>ジャンプ <kbd>Shift</kbd>/<kbd>C</kbd>しゃがむ</span>
+       <span>視点</span><span>画面をクリックするとマウスで見回せる（<kbd>Esc</kbd>で解除）</span>
+       <span>その他</span><span><kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`
+    : `<span><span class="dot" style="background:var(--red)"></span>あか</span><span><kbd>W</kbd><kbd>S</kbd>前後 <kbd>A</kbd><kbd>D</kbd>向き <kbd>Space</kbd>ジャンプ <kbd>左Shift</kbd>しゃがむ</span>
+       <span><span class="dot" style="background:var(--blue)"></span>あお</span><span><kbd>↑</kbd><kbd>↓</kbd>前後 <kbd>←</kbd><kbd>→</kbd>向き <kbd>Enter</kbd>ジャンプ <kbd>右Shift</kbd>しゃがむ</span>
+       <span>その他</span><span><kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`;
 }
 
 // ---------- 入力 ----------
-function act(who, a) { if (net) net.send(who, a); }
-$('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b) act(me < 0 ? 0 : me, 'lv:' + b.dataset.i); });
-$('nextBtn').onclick = () => act(me < 0 ? 0 : me, 'next');
-$('undoBtn').onclick = () => act(me < 0 ? 0 : me, 'undo');
-$('resetBtn').onclick = () => act(me < 0 ? 0 : me, 'reset');
-$('hintBtn').onclick = () => act(me < 0 ? 0 : me, 'hint');
-const KEYS = {
-  KeyW: [0, 'f'], KeyS: [0, 'b'], KeyA: [0, 'l'], KeyD: [0, 'r'],
-  ArrowUp: [1, 'f'], ArrowDown: [1, 'b'], ArrowLeft: [1, 'l'], ArrowRight: [1, 'r'],
-};
+const held = new Set();
+const padHeld = [{}, {}];
+function readKeys() {
+  const k = c => held.has(c) ? 1 : 0;
+  if (mode === 'local') {
+    [0, 1].forEach(i => {
+      const p = padHeld[i], kb = i === 0
+        ? { f: k('KeyW'), b: k('KeyS'), l: k('KeyA'), r: k('KeyD'), c: k('ShiftLeft') || k('KeyC') }
+        : { f: k('ArrowUp'), b: k('ArrowDown'), l: k('ArrowLeft'), r: k('ArrowRight'), c: k('ShiftRight') || k('Period') };
+      Object.assign(inputs[i], { fwd: (kb.f || p.f ? 1 : 0) - (kb.b || p.b ? 1 : 0), turn: (kb.l || p.l ? 1 : 0) - (kb.r || p.r ? 1 : 0), strafe: 0, crouch: !!(kb.c || p.c) });
+    });
+  } else if (mode === 'online') {
+    const p = padHeld[me];
+    Object.assign(inputs[me], {
+      fwd: Math.sign(k('KeyW') + k('ArrowUp') + (p.f ? 1 : 0) - k('KeyS') - k('ArrowDown') - (p.b ? 1 : 0)),
+      strafe: k('KeyD') - k('KeyA'), turn: Math.sign(k('ArrowLeft') - k('ArrowRight') + (p.l ? 1 : 0) - (p.r ? 1 : 0)),
+      crouch: !!(k('ShiftLeft') || k('ShiftRight') || k('KeyC') || p.c),
+    });
+  }
+}
 addEventListener('keydown', e => {
-  if (!net || (e.target.closest && e.target.closest('input'))) return;
-  const k = KEYS[e.code];
-  const self = me < 0 ? 0 : me;
-  if (k) { e.preventDefault(); act(mode === 'online' ? me : k[0], k[1]); return; }
-  if (e.code === 'KeyZ' || e.code === 'Backspace') { e.preventDefault(); act(self, 'undo'); }
-  else if (e.code === 'KeyR') act(self, 'reset');
-  else if (e.code === 'KeyH') act(self, 'hint');
-  else if (e.code === 'KeyM') showMap = !showMap;
-  else if (e.code === 'Enter' && snap && snap.cleared) act(self, 'next');
+  if (!mode || (e.target.closest && e.target.closest('input'))) return;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  held.add(e.code);
+  const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
+  if (enter && snap && snap.cleared) { e.preventDefault(); act('next'); return; }
+  if (mode === 'local') {
+    if (e.code === 'Space') inputs[0].jump = true;
+    if (enter || e.code === 'Slash' || e.code === 'Numpad0') { e.preventDefault(); inputs[1].jump = true; }
+  } else if (e.code === 'Space') inputs[me].jump = true;
+  if (e.code === 'KeyR') act('reset');
+  if (e.code === 'KeyH') hint();
+  if (e.code === 'KeyM') showMap = !showMap;
 });
-document.querySelectorAll('.pad').forEach(pad => pad.addEventListener('pointerdown', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  e.preventDefault(); act(mode === 'online' ? me : +pad.dataset.who, b.dataset.a);
-}));
+addEventListener('keyup', e => held.delete(e.code));
+addEventListener('blur', () => held.clear());
+document.querySelectorAll('.pad').forEach(pad => {
+  const who = () => mode === 'online' ? me : +pad.dataset.who;
+  pad.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button'); if (!b || who() < 0) return; e.preventDefault();
+    try { b.setPointerCapture(e.pointerId); } catch (er) {}
+    const k = b.dataset.k; if (k === 'j') inputs[who()].jump = true; else padHeld[who()][k] = true;
+  });
+  const up = e => { const b = e.target.closest('button'); if (b && who() >= 0) padHeld[who()][b.dataset.k] = false; };
+  pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+});
+let showMap = true;
+$('game').addEventListener('click', e => {
+  if (mode !== 'online' || e.target.closest('button,input,.lobby,.clear')) return;
+  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (er) {}
+});
+addEventListener('mousemove', e => {
+  if (mode !== 'online' || document.pointerLockElement !== canvas || !bodies[me]) return;
+  bodies[me].yaw -= e.movementX * .0025;
+  bodies[me].pitch = Math.max(-1.2, Math.min(1.2, bodies[me].pitch - e.movementY * .0022));
+});
+
+function act(a) { if (net) net.act(a); }
+$('levels').addEventListener('click', e => { const b = e.target.closest('button'); if (b && net) act('lv:' + b.dataset.i); });
+$('nextBtn').onclick = () => act('next');
+$('resetBtn').onclick = () => act('reset');
+$('hintBtn').onclick = () => hint();
+function hint() {
+  if (!level) return;
+  const tips = level.L.tips; if (!tips.length) return;
+  const t = `ヒント ${tipIdx % tips.length + 1}/${tips.length}: ${tips[tipIdx % tips.length]}`; tipIdx++;
+  (mode ? shown() : [0, 1]).forEach(w => say(w, t));
+}
 
 // ---------- 遊び方ごとの接続 ----------
 function setLayout() {
@@ -423,25 +825,23 @@ function setLayout() {
   $('netbar').classList.toggle('show', solo);
   $('youAre').textContent = solo ? `あなたは「${NAMES[me]}」` : '';
   $('youAre').style.color = solo ? PCOL[me] : '';
-  document.querySelector('.keys').innerHTML = solo
-    ? `<span><span class="dot" style="background:${PCOL[me]}"></span>${NAMES[me]}</span><span><kbd>W</kbd>/<kbd>↑</kbd>前 <kbd>S</kbd>/<kbd>↓</kbd>後 <kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd>向き</span>
-       <span>その他</span><span><kbd>Z</kbd>もどす <kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`
-    : `<span><span class="dot" style="background:var(--red)"></span>あか</span><span><kbd>W</kbd>前 <kbd>S</kbd>後 <kbd>A</kbd><kbd>D</kbd>向きを変える</span>
-       <span><span class="dot" style="background:var(--blue)"></span>あお</span><span><kbd>↑</kbd>前 <kbd>↓</kbd>後 <kbd>←</kbd><kbd>→</kbd>向きを変える</span>
-       <span>その他</span><span><kbd>Z</kbd>もどす <kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`;
+  keysHelp();
 }
 function begin(m, role, n, code) {
-  mode = m; me = role; net = n; snap = null; Lli = -1; lastEv = 0; wasCleared = false;
+  mode = m; me = role; net = n; snap = null; curEpoch = -1; lastEv = 0; wasCleared = false; clockOff = 0;
+  bodies[0] = bodies[1] = null;
   $('lobby').hidden = true; $('code').textContent = code || '';
   if (code) history.replaceState(null, '', '#room-' + code);
   setLayout();
 }
 function toLobby(msg) {
   if (net) { const n = net; net = null; n.leave(); }
-  mode = null; me = -1;
+  mode = null; me = -1; snap = null; curEpoch = -1; shownP[0] = shownP[1] = null;
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  $('lobby').hidden = false; $('netbar').classList.remove('show');
+  $('lobby').hidden = false; $('netbar').classList.remove('show'); $('game').classList.remove('solo');
+  [0, 1].forEach(i => $('view' + i).hidden = false);
   $('lobbyErr').textContent = msg || '';
+  $('clear').classList.remove('show');
 }
 $('leaveBtn').onclick = () => toLobby();
 $('copyBtn').onclick = async () => {
@@ -451,12 +851,24 @@ $('copyBtn').onclick = async () => {
   setTimeout(() => $('copyBtn').textContent = '招待リンクをコピー', 1800);
 };
 
-// ローカル（同じ画面）
+// ローカル（同じ画面）: このページが進行役
+let localWorld = null;
 $('localBtn').onclick = () => {
-  const g = new M.Game(0);
-  begin('local', -1, { send(w, a) { g.act(w, a); applySnap(g.snapshot()); }, leave() {} });
-  applySnap(g.snapshot());
+  localWorld = new M.World(0);
+  begin('local', -1, { act(a) { localWorld.act(0, a); applySnap(localWorld.snapshot()); }, leave() { localWorld = null; } });
+  applySnap(localWorld.snapshot());
 };
+let lastSend = 0;
+function syncOut(now) {
+  if (mode === 'local' && localWorld) {
+    const v = localWorld.ver;
+    [0, 1].forEach(i => bodies[i] && localWorld.setPlayer(i, bodies[i]));
+    if (localWorld.ver !== v || now - lastSend > 100) { lastSend = now; applySnap(localWorld.snapshot()); }
+  } else if (mode === 'online' && net && bodies[me] && now - lastSend > 66) {
+    lastSend = now; const b = bodies[me];
+    net.pos({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, cr: b.cr, mv: b.mv, air: b.air });
+  }
+}
 
 // オンライン(1): 自前サーバー（WebSocket）
 function wsBackend() {
@@ -469,7 +881,8 @@ function wsBackend() {
         let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
         if (m.t === 'joined') {
           joined = true;
-          begin('online', m.role, { send(w, a) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'act', a })); }, leave() { ws.onclose = null; ws.close(); } }, m.code);
+          const sendj = o => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+          begin('online', m.role, { act(a) { sendj({ t: 'act', a }); }, pos(p) { sendj({ t: 'pos', epoch: curEpoch, p }); }, leave() { ws.onclose = null; ws.close(); } }, m.code);
         } else if (m.t === 'state' && joined) applySnap(m.snap, m.online);
         else if (m.t === 'error') { ws.onclose = null; ws.close(); toLobby(m.msg); }
       };
@@ -478,48 +891,56 @@ function wsBackend() {
     },
   };
 }
-
-// オンライン(2): Claude の公開ページ上（room 機能でホストのブラウザが進行役）
+// オンライン(2): Claude の公開ページ上（room 機能。部屋を作った人のブラウザが進行役）
 function roomBackend(room) {
   return {
     async open(kind, code) {
-      code = code || Math.random().toString(36).slice(2, 6);
+      const CH = 'abcdefghjkmnpqrstuvwxyz23456789';
+      code = code || Array.from({ length: 4 }, () => CH[Math.floor(Math.random() * CH.length)]).join('');
       let r;
       try { r = await room.join('futari-' + code); } catch (e) { toLobby('部屋に接続できなかった'); return; }
       const others = () => r.peers().filter(p => !p.sameTab && p.presence);
       if (kind === 'create') {
-        const g = new M.Game(0), lastSeq = {};
-        let guest = false;
-        const publish = () => { const s = g.snapshot(), online = [true, guest]; r.presence({ role: 0, snap: s, online }).catch(() => {}); applySnap(s, online); };
+        const w = new M.World(0), lastSeq = {};
+        let guest = false, lastPub = 0, lastVer = -1;
+        const publish = force => {
+          const now = performance.now();
+          if (!force && w.ver === lastVer && now - lastPub < 80) return;
+          lastPub = now; lastVer = w.ver;
+          const s = w.snapshot(), online = [true, guest];
+          r.presence({ role: 0, snap: s, online }).catch(() => {});
+          applySnap(s, online);
+        };
         r.onPeers(() => {
-          let changed = false;
           const gp = others().find(p => p.presence.role === 1);
-          if (!!gp !== guest) { guest = !!gp; changed = true; g.say(-1, guest ? 'あおが部屋に入った' : 'あおが切断した。同じコードで戻れます'); }
-          for (const p of others()) {
-            if (p.presence.role !== 1 || !Array.isArray(p.presence.acts)) continue;
-            for (const x of p.presence.acts) {
-              if (!x || typeof x.s !== 'number' || x.s <= (lastSeq[p.peer] || 0)) continue;
-              lastSeq[p.peer] = x.s; g.act(1, String(x.a).slice(0, 8)); changed = true;
+          if (!!gp !== guest) { guest = !!gp; w.say(-1, guest ? 'あおが部屋に入った' : 'あおが切断した。同じコードで戻れます'); }
+          if (gp) {
+            const pr = gp.presence;
+            if (pr.pos && pr.epoch === w.epoch) w.setPlayer(1, pr.pos);
+            if (Array.isArray(pr.acts)) for (const x of pr.acts) {
+              if (!x || typeof x.s !== 'number' || x.s <= (lastSeq[gp.peer] || 0)) continue;
+              lastSeq[gp.peer] = x.s; w.act(1, String(x.a).slice(0, 8));
             }
           }
-          if (changed) publish();
+          publish(false);
         });
-        begin('online', 0, { send(w, a) { g.act(0, a); publish(); }, leave() { r.leave(); } }, code);
-        publish();
+        begin('online', 0, { act(a) { w.act(0, a); publish(true); }, pos(p) { w.setPlayer(0, p); publish(false); }, leave() { r.leave(); } }, code);
+        publish(true);
       } else {
         let seq = 0, acts = [], host = null, done = false;
-        const fail = setTimeout(() => { if (!host) { r.leave(); toLobby(`部屋「${code}」が見つからない（部屋を作った人がいない）`); } }, 6000);
+        const fail = setTimeout(() => { if (!host) { r.leave(); toLobby(`部屋「${code}」が見つからない（部屋を作った人がいない）`); } }, 7000);
+        const pres = extra => r.presence(Object.assign({ role: 1, acts, epoch: curEpoch }, extra)).catch(() => {});
         r.onPeers(() => {
           const hp = others().find(p => p.presence.role === 0 && p.presence.snap);
           if (!host && hp) {
             if (others().some(p => p.presence.role === 1)) { clearTimeout(fail); r.leave(); toLobby('その部屋は満員です'); return; }
             clearTimeout(fail);
-            begin('online', 1, { send(w, a) { acts.push({ s: ++seq, a }); acts = acts.slice(-12); r.presence({ role: 1, acts }).catch(() => {}); }, leave() { done = true; r.leave(); } }, code);
-            r.presence({ role: 1, acts }).catch(() => {});
+            begin('online', 1, { act(a) { acts.push({ s: ++seq, a }); acts = acts.slice(-8); pres({}); }, pos(p) { pres({ pos: p }); }, leave() { done = true; r.leave(); } }, code);
+            host = hp; applySnap(hp.presence.snap, hp.presence.online); pres({});
+            return;
           }
           if (host && !hp && !done) { done = true; r.leave(); toLobby('部屋を作った人（あか）が切断した'); return; }
-          if (hp && hp.presence.snap !== (host && host.presence.snap)) applySnap(hp.presence.snap, hp.presence.online);
-          host = hp || host;
+          if (hp && hp.presence.snap !== host.presence.snap) { host = hp; applySnap(hp.presence.snap, hp.presence.online); }
         });
       }
     },
@@ -534,18 +955,14 @@ function initOnline() {
     const m = location.hash.match(/^#room-([a-z0-9]{4})$/);
     if (m) { $('codeIn').value = m[1]; backend.open('join', m[1]); }
   };
-  $('createBtn').disabled = true; $('joinBtn').disabled = true;
   if (window.claude && typeof window.claude.use === 'function') {
     note.textContent = 'オンライン機能に接続中…';
     window.claude.use('room').then(room => {
       if (room) { note.textContent = '部屋を作るとコードが出る。相方はこのページを開いてコードで入る。それぞれ自分の目線だけが見える。'; enable(roomBackend(room)); }
       else note.textContent = 'このページではオンライン機能が使えない。同じ画面で遊ぶか、サーバー版（npm start）を使おう。';
     }, () => { note.textContent = 'オンライン機能に接続できなかった。'; });
-  } else if (/^https?:$/.test(location.protocol)) {
-    enable(wsBackend());
-  } else {
-    note.textContent = 'オンラインで遊ぶには、サーバー（npm start）で開いたページを使おう。';
-  }
+  } else if (/^https?:$/.test(location.protocol)) enable(wsBackend());
+  else note.textContent = 'オンラインで遊ぶには、サーバー（npm start）で開いたページを使おう。';
 }
 $('createBtn').onclick = () => { $('lobbyErr').textContent = ''; backend && backend.open('create'); };
 $('joinBtn').onclick = () => {
@@ -555,206 +972,166 @@ $('joinBtn').onclick = () => {
 };
 $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
 
-// ---------- 一人称描画（レイキャスト） ----------
-const views = [0, 1].map(i => {
-  const c = $('cv' + i), g = c.getContext('2d'), img = g.createImageData(W, H);
-  return { g, img, buf: new Uint32Array(img.data.buffer), zb: new Float32Array(W) };
-});
-let wallMap, floorMap;
-function buildMaps() {
-  const st = snap.st;
-  wallMap = new Array(L.w * L.h); floorMap = new Array(L.w * L.h);
-  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
-    const ch = L.grid[y][x], i = y * L.w + x;
-    let wall = null, fl = TX.floor;
-    if (ch === '#') wall = TX.wall;
-    else if ('XYZWLD'.includes(ch)) { if (M.gateOpen(L, st, ch, x, y)) fl = ch === 'D' ? TX.doorOpen : TX.open; else wall = TX[ch]; }
-    else if ('xyzw'.includes(ch)) fl = TX[ch + (st.p.some(q => q.x === x && q.y === y) ? '1' : '0')];
-    else if (ch === 'R' || ch === 'B' || ch === 'E') fl = TX[ch];
-    wallMap[i] = wall; floorMap[i] = fl;
-  }
+// ================= 描画ループ =================
+function rectOf(el) {
+  const g = canvas.getBoundingClientRect(), r = el.getBoundingClientRect();
+  return { x: r.left - g.left, y: g.bottom - r.bottom, w: r.width, h: r.height };
 }
-function shade(c, l, t) {
-  let r = (c & 255) * l * t[0], g = ((c >> 8) & 255) * l * t[1], b = ((c >> 16) & 255) * l * t[2];
-  return 0xff000000 | ((b > 255 ? 255 : b) << 16) | ((g > 255 ? 255 : g) << 8) | (r > 255 ? 255 : r);
+function resize() {
+  const r = canvas.getBoundingClientRect(), pr = renderer.getPixelRatio();
+  if (canvas.width !== Math.round(r.width * pr) || canvas.height !== Math.round(r.height * pr)) renderer.setSize(r.width, r.height, false);
 }
-const light = d => Math.min(1.25, 1.5 / (1 + d * d * .07));
-
-function render(i, now) {
-  const st = snap.st, v = views[i], buf = v.buf, zb = v.zb, a = av[i], k = ease(now, a), tint = TINT[i];
-  let px = cur(a.x, k), py = cur(a.y, k);
-  const ang = cur(a.a, k);
-  if (a.bump && now - a.bump < 180 && !reduce) { const b = Math.sin((now - a.bump) / 180 * Math.PI) * .12; px += a.bd[0] * b; py += a.bd[1] * b; }
-  const walking = k < 1 && (Math.abs(a.x.t - a.x.f) + Math.abs(a.y.t - a.y.f)) > 0;
-  const bob = reduce ? 0 : Math.sin(now / 420 + i) * 1.2 + (walking ? Math.sin(k * Math.PI) * 3 : 0);
-  const dX = Math.cos(ang), dY = Math.sin(ang), plX = -dY * .66, plY = dX * .66;
-  const hz = (H / 2 + bob) | 0;
-  const lw = L.w, lh = L.h;
-  const r0x = dX - plX, r0y = dY - plY, r1x = dX + plX, r1y = dY + plY;
-  for (let y = 0; y < H; y++) {
-    const floor = y > hz, p = floor ? y - hz : hz - y;
-    if (p === 0) { for (let x = 0; x < W; x++) buf[y * W + x] = 0xff000000; continue; }
-    const rd = (H * .5) / p, l = light(rd) * (floor ? 1 : .75);
-    let fx = px + rd * r0x, fy = py + rd * r0y;
-    const sx = rd * (r1x - r0x) / W, sy = rd * (r1y - r0y) / W;
-    for (let x = 0; x < W; x++, fx += sx, fy += sy) {
-      const cx = Math.floor(fx), cy = Math.floor(fy);
-      const tx = ((fx - cx) * TS) & 63, ty = ((fy - cy) * TS) & 63;
-      const t = floor ? ((cx >= 0 && cy >= 0 && cx < lw && cy < lh) ? floorMap[cy * lw + cx] || TX.floor : TX.floor) : TX.ceil;
-      buf[y * W + x] = shade(t.d[ty * TS + tx], l, tint);
+function markSeen(i, b) {
+  const L = level.L, sn = seen[i]; if (!sn) return;
+  const ox = b.x / T, oz = b.z / T;
+  for (let k = 0; k < 40; k++) {
+    const a = -b.yaw - Math.PI / 2 + (k / 39 - .5) * 1.9, dx = Math.cos(a), dz = Math.sin(a);
+    for (let s = 0; s < 9; s += .25) {
+      const tx = Math.floor(ox + dx * s), tz = Math.floor(oz + dz * s);
+      if (tx < 0 || tz < 0 || tx >= L.w || tz >= L.h) break;
+      sn[tz * L.w + tx] = 1;
+      if (L.grid[tz][tx] === '#') break;
     }
   }
-  const sn = seen[i];
-  for (let x = 0; x < W; x++) {
-    const cam = 2 * x / W - 1, rx = dX + plX * cam, ry = dY + plY * cam;
-    let mx = Math.floor(px), my = Math.floor(py);
-    const ddx = Math.abs(1 / rx), ddy = Math.abs(1 / ry);
-    const stx = rx < 0 ? -1 : 1, sty = ry < 0 ? -1 : 1;
-    let sdx = rx < 0 ? (px - mx) * ddx : (mx + 1 - px) * ddx, sdy = ry < 0 ? (py - my) * ddy : (my + 1 - py) * ddy;
-    let side = 0, t = TX.wall;
-    for (let n = 0; n < 64; n++) {
-      if (mx >= 0 && my >= 0 && mx < lw && my < lh) sn[my * lw + mx] = 1;
-      if (sdx < sdy) { sdx += ddx; mx += stx; side = 0; } else { sdy += ddy; my += sty; side = 1; }
-      if (mx < 0 || my < 0 || mx >= lw || my >= lh) { t = TX.wall; break; }
-      sn[my * lw + mx] = 1;
-      if (wallMap[my * lw + mx]) { t = wallMap[my * lw + mx]; break; }
-    }
-    const pd = Math.max(.05, side === 0 ? sdx - ddx : sdy - ddy);
-    zb[x] = pd;
-    let wx = side === 0 ? py + pd * ry : px + pd * rx; wx -= Math.floor(wx);
-    let tx = (wx * TS) | 0; if ((side === 0 && rx < 0) || (side === 1 && ry > 0)) tx = 63 - tx;
-    const lh2 = H / pd, top = hz - lh2 / 2, y0 = Math.max(0, top | 0), y1 = Math.min(H, (hz + lh2 / 2) | 0);
-    const l = light(pd) * (side ? .82 : 1);
-    for (let y = y0; y < y1; y++) {
-      const ty = (((y - top) / lh2) * TS) & 63;
-      buf[y * W + x] = shade(t.d[ty * TS + tx], l, tint);
-    }
-  }
-  // スプライト
-  const inv = 1 / (plX * dY - dX * plY);
-  const sp = [];
-  const o = 1 - i, oa = av[o], ok = ease(now, oa);
-  {
-    // 相方の向きをカメラ空間に変換し、正面・背中・横のどれを見せるか決める
-    const fa = cur(oa.a, ok), fx = Math.cos(fa), fy = Math.sin(fa);
-    const tdx = inv * (dY * fx - dX * fy) * .66, tdy = inv * (-plY * fx + plX * fy);
-    const view = tdy < -Math.abs(tdx) ? 0 : tdy > Math.abs(tdx) ? 1 : tdx > 0 ? 2 : 3;
-    const moving = ok < 1 && (Math.abs(oa.x.t - oa.x.f) + Math.abs(oa.y.t - oa.y.f)) > 0;
-    const frame = moving ? ((now / 110) | 0) % 2 : 0;
-    sp.push({ x: cur(oa.x, ok), y: cur(oa.y, ok), t: TX.pp[o][view][frame], s: .82, z: 0 });
-  }
-  L.keys.forEach((kk, j) => { if (!(st.got & (1 << j))) sp.push({ x: kk.x + .5, y: kk.y + .5, t: TX.key, s: .4, z: .12 + (reduce ? 0 : Math.sin(now / 300) * .04) }); });
-  L.exits.forEach(e => sp.push({ x: e.x + .5, y: e.y + .5, t: TX.star, s: .45, z: .3 + (reduce ? 0 : Math.sin(now / 500 + e.x) * .05), glow: 1 }));
-  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (L.grid[y][x] === 'l') sp.push({ x: x + .5, y: y + .5, t: TX['lever' + (+st.lever)], s: .6, z: 0 });
-  for (const s of sp) { const rx = s.x - px, ry = s.y - py; s.tx = inv * (dY * rx - dX * ry); s.ty = inv * (-plY * rx + plX * ry); }
-  sp.sort((p, q) => q.ty - p.ty);
-  for (const s of sp) {
-    if (s.ty < .15) continue;
-    const scx = (W / 2) * (1 + s.tx / s.ty), size = (H / s.ty) * s.s;
-    const base = hz + (H / s.ty) * (.5 - s.z);
-    const top = base - size, left = scx - size / 2;
-    const x0 = Math.max(0, left | 0), x1 = Math.min(W, (left + size) | 0), y0 = Math.max(0, top | 0), y1 = Math.min(H, base | 0);
-    const l = s.glow ? 1.1 : light(s.ty);
-    for (let x = x0; x < x1; x++) {
-      if (s.ty >= zb[x]) continue;
-      const tx = (((x - left) / size) * TS) & 63;
-      for (let y = y0; y < y1; y++) {
-        const c = s.t.d[((((y - top) / size) * TS) & 63) * TS + tx];
-        if ((c >>> 24) < 100) continue;
-        buf[y * W + x] = s.glow ? (0xff000000 | (c & 0xffffff)) : shade(c, l, tint);
-      }
-    }
-  }
-  v.g.putImageData(v.img, 0, 0);
-  drawHand(v.g, i, now, walking ? k : 0);
-  if (showMap) drawMap(v.g, i, px, py, ang, now);
+  for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const tx = Math.floor(ox) + x, tz = Math.floor(oz) + y; if (tx >= 0 && tz >= 0 && tx < L.w && tz < L.h) sn[tz * L.w + tx] = 1; }
 }
-
-// 自分の手に持ったランタン
-function drawHand(g, i, now, k) {
-  const sw = reduce ? 0 : Math.sin(now / 500 + i) * 2 + Math.sin(k * Math.PI) * 4;
-  const x = 252, y = 150 + sw, look = LOOK[i];
-  const gr = g.createRadialGradient(x + 10, y + 20, 2, x + 10, y + 20, 44);
-  gr.addColorStop(0, '#ffd27a66'); gr.addColorStop(1, '#ffd27a00');
-  g.fillStyle = gr; g.fillRect(x - 40, y - 20, 100, 90);
-  g.fillStyle = look.dark; g.fillRect(x + 18, y + 18, 40, 40);
-  g.fillStyle = look.jacket; g.fillRect(x + 22, y + 14, 36, 40);
-  g.fillStyle = '#f1c7a0'; g.fillRect(x + 10, y + 6, 16, 14);
-  g.fillStyle = '#5a4020'; g.fillRect(x + 14, y - 2, 4, 10); g.fillRect(x + 2, y + 18, 20, 4); g.fillRect(x + 2, y + 44, 20, 4);
-  g.fillStyle = '#ffd27a'; g.fillRect(x + 4, y + 22, 16, 22);
-  g.fillStyle = '#fff6d0'; g.fillRect(x + 9, y + 28, 6, 10);
-}
-
-function drawMap(g, i, px, py, ang, now) {
-  const st = snap.st;
-  const s = Math.max(2, Math.min(4, Math.floor(70 / Math.max(L.w, L.h)))), mw = L.w * s, mh = L.h * s;
-  const ox = W - mw - 6, oy = 6, sn = seen[i];
-  g.fillStyle = '#000a'; g.fillRect(ox - 3, oy - 3, mw + 6, mh + 6);
+function drawMap(i, b, partner) {
+  const cv = $('map' + i), L = level.L;
+  if (!showMap) { cv.style.display = 'none'; return; } cv.style.display = '';
+  const s = Math.max(3, Math.floor(Math.min(180 / L.w, 100 / L.h)));
+  if (cv.width !== L.w * s + 8) { cv.width = L.w * s + 8; cv.height = L.h * s + 8; }
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height); g.fillStyle = '#000b'; g.fillRect(0, 0, cv.width, cv.height);
+  const sn = seen[i], t = worldTime();
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     if (!sn[y * L.w + x]) continue;
-    const ch = L.grid[y][x];
-    let c = '#2f3d36';
-    if (ch === '#') c = '#6f8578';
-    else if ('XYZW'.includes(ch)) c = M.gateOpen(L, st, ch, x, y) ? '#2f3d36' : PLATE_COL[ch.toLowerCase()];
-    else if ('xyzw'.includes(ch)) c = PLATE_COL[ch] + 'aa';
-    else if (ch === 'L') c = st.lever ? '#2f3d36' : '#c9a46a';
-    else if (ch === 'D') c = M.gateOpen(L, st, ch, x, y) ? '#2f3d36' : '#875530';
+    const ch = L.grid[y][x]; let c = '#3b4a42';
+    if (ch === '#') c = '#7d9285';
+    else if ('XYZW'.includes(ch)) c = M.isOpen(L, wstate, [], ch, x, y) ? '#3b4a42' : PLATE_COL[ch.toLowerCase()];
+    else if ('xyzw'.includes(ch)) c = PLATE_COL[ch];
+    else if (ch === 'L') c = wstate.lever ? '#3b4a42' : '#a0703a';
+    else if (ch === 'D') c = M.isOpen(L, wstate, [], ch, x, y) ? '#3b4a42' : '#6a4022';
     else if (ch === 'R') c = '#8a3424'; else if (ch === 'B') c = '#235b80';
-    else if (ch === 'E') c = '#ffe7a3'; else if (ch === 'k' && !(st.got & (1 << L.keys.findIndex(q => q.x === x && q.y === y)))) c = '#f4cf4e';
-    else if (ch === 'l') c = '#c9a46a';
-    g.fillStyle = c; g.fillRect(ox + x * s, oy + y * s, s, s);
+    else if (ch === '_' || ch === 'm') c = '#0b0d0c'; else if (ch === '=') c = '#5a3a20';
+    else if (ch === 'h') c = '#59665f'; else if (ch === 'H') c = '#8d9a92';
+    else if (ch === 'E') c = '#ffe29a'; else if (ch === 'l') c = '#c9a46a';
+    else if (ch === 'k' && !(wstate.got & (1 << L.keys.findIndex(q => q.x === x && q.y === y)))) c = '#f4cf4e';
+    g.fillStyle = c; g.fillRect(4 + x * s, 4 + y * s, s, s);
   }
-  const hm = snap.hint;
-  if (hm) { const q = st.p[hm.who]; g.fillStyle = (now / 300 | 0) % 2 ? '#fff' : '#fff0'; g.fillRect(ox + (q.x + hm.dx) * s, oy + (q.y + hm.dy) * s, s, s); }
-  const o = 1 - i, oq = st.p[o];
-  g.fillStyle = PCOL[o]; g.fillRect(ox + oq.x * s, oy + oq.y * s, s, s);
-  const cx = ox + px * s, cy = oy + py * s;
-  g.fillStyle = PCOL[i]; g.beginPath();
-  g.moveTo(cx + Math.cos(ang) * s * 1.2, cy + Math.sin(ang) * s * 1.2);
-  g.lineTo(cx + Math.cos(ang + 2.4) * s * .9, cy + Math.sin(ang + 2.4) * s * .9);
-  g.lineTo(cx + Math.cos(ang - 2.4) * s * .9, cy + Math.sin(ang - 2.4) * s * .9);
-  g.closePath(); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1; g.stroke();
+  L.lanes.forEach(lane => { const p = M.platformPos(lane, t); g.fillStyle = '#39e6c9'; g.fillRect(4 + (p.x - .45) * s, 4 + (p.y - .45) * s, s * .9, s * .9); });
+  if (partner) { g.fillStyle = PCOL[1 - i]; g.beginPath(); g.arc(4 + partner.x / T * s, 4 + partner.z / T * s, s * .45, 0, 7); g.fill(); }
+  const cx = 4 + b.x / T * s, cy = 4 + b.z / T * s, a = -b.yaw - Math.PI / 2;
+  g.fillStyle = PCOL[i]; g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath();
+  g.moveTo(cx + Math.cos(a) * s * .9, cy + Math.sin(a) * s * .9); g.lineTo(cx + Math.cos(a + 2.5) * s * .6, cy + Math.sin(a + 2.5) * s * .6); g.lineTo(cx + Math.cos(a - 2.5) * s * .6, cy + Math.sin(a - 2.5) * s * .6);
+  g.closePath(); g.fill(); g.stroke();
 }
 
-// ロビー中の背景: ゆっくり回る迷宮
-let demo = null;
+let last = performance.now(), demoT = 0;
+const tmpV = new THREE.Vector3();
 function frame(now) {
-  if (snap && L) { buildMaps(); for (const i of shown()) render(i, now); }
-  else {
-    if (!demo) { const g = new M.Game(4); demo = g.snapshot(); }
-    snap = demo; L = M.parse(M.LEVELS[4]); Lli = -1;
-    if (!av || !seen) { seen = [new Uint8Array(L.w * L.h), new Uint8Array(L.w * L.h)]; av = demo.st.p.map(q => ({ x: { f: q.x + .5, t: q.x + .5 }, y: { f: q.y + .5, t: q.y + .5 }, a: { f: 0, t: 0 }, t0: 0, bump: 0, bd: [0, 0] })); }
-    av[0].a.f = av[0].a.t = reduce ? 0 : now / 4000; av[1].a.f = av[1].a.t = reduce ? 2 : -now / 5000 + 2;
-    buildMaps(); render(0, now); render(1, now);
-    snap = null; av = null;
-  }
   requestAnimationFrame(frame);
-}
-
-// 凡例
-const LEG = [
-  ['x0', '感圧板 — 踏んでいる間、同じ印の扉が開く', 'xyzw'],
-  ['X', '扉 — 相方が板を踏んでいる時だけ通れる', 'XYZW'],
-  ['R', 'あかの床 — あかだけ通れる', 'R'],
-  ['B', 'あおの床 — あおだけ通れる', 'B'],
-  ['lever0', 'レバー — 踏むたびに柵が開閉', 'l'],
-  ['L', '柵', 'L'],
-  ['key', '鍵 — ふたりで共有', 'k'],
-  ['D', '鍵の扉 — 鍵を1つ使って開く', 'D'],
-  ['E', '出口 — ふたりとも立てばクリア', 'E'],
-];
-function renderLegend() {
-  const flat = L.grid.flat().join('');
-  const items = LEG.filter(([, , chars]) => [...chars].some(c => flat.includes(c)));
-  $('legend').innerHTML = items.map(([, t]) => `<li><canvas width="64" height="64"></canvas><span>${t}</span></li>`).join('');
-  [...$('legend').querySelectorAll('canvas')].forEach((c, j) => {
-    const g = c.getContext('2d'); g.fillStyle = '#1e2a24'; g.fillRect(0, 0, 64, 64); g.drawImage(TX[items[j][0]].c, 0, 0);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  resize();
+  if (!level) return;
+  const L = level.L;
+  readKeys();
+  if (snap) {
+    const ctrl = controlled(), sub = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / sub;
+    for (let k = 0; k < sub; k++) for (const i of ctrl) {
+      if (!bodies[i]) continue;
+      const partner = mode === 'local' ? bodies[1 - i] : shownP[1 - i];
+      stepBody(L, bodies[i], i, partner, inputs[i], h);
+    }
+    syncOut(now);
+    [0, 1].forEach(i => {
+      if (ctrl.includes(i)) { shownP[i] = bodies[i]; return; }
+      const tgt = snap.pl[i], p = shownP[i]; if (!p || !tgt) return;
+      const k = 1 - Math.exp(-dt * 14);
+      p.x += (tgt.x - p.x) * k; p.y += (tgt.y - p.y) * k; p.z += (tgt.z - p.z) * k;
+      let dy = tgt.yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * k;
+      p.cr = tgt.cr; p.mv = tgt.mv; p.air = tgt.air;
+    });
+    $('time').textContent = fmt(Math.max(0, snap.cleared ? snap.clearTime : Date.now() + clockOff - snap.t0));
+  }
+  // 仕掛けの見た目
+  const t = worldTime(), pls = [shownP[0], shownP[1]].filter(Boolean);
+  level.gates.forEach(gt => {
+    const open = snap ? M.isOpen(L, wstate, pls, gt.c, gt.x, gt.y) : false;
+    gt.open += ((open ? 1 : 0) - gt.open) * Math.min(1, dt * 5);
+    gt.bars.position.y = gt.up ? gt.open * (WALL_H - .05) : -gt.open * (gt.depth || WALL_H + .1);
+    gt.bars.visible = gt.open < .99;
   });
+  level.plates.forEach(p => {
+    const on = wstate.held && wstate.held.includes(p.c);
+    p.top.position.y += ((on ? .035 : .08) - p.top.position.y) * Math.min(1, dt * 12);
+    p.pm.emissiveIntensity += ((on ? 3 : .45) - p.pm.emissiveIntensity) * Math.min(1, dt * 8);
+  });
+  level.keys.forEach(k => { const got = !!(wstate.got & (1 << k.i)); k.g.visible = !got; k.l.visible = !got; k.g.rotation.y = t * 1.6; k.g.position.y = 1.1 + Math.sin(t * 2) * .06; });
+  level.levers.forEach(l => { l.a += ((wstate.lever ? .7 : -.7) - l.a) * Math.min(1, dt * 8); l.pivot.rotation.z = l.a; l.knob.material.color.set(wstate.lever ? 0x2fbf6a : 0xb02a1a); });
+  level.plats.forEach(p => { const q = M.platformPos(p.lane, t); p.g.position.set(q.x * T, 0, q.y * T); });
+  level.veils.forEach(v => { v.offset.y = reduce ? 0 : t * .15; v.offset.x = reduce ? 0 : Math.sin(t * .3) * .2; });
+  level.runes.forEach(r => { r.rotation.z = reduce ? 0 : t * .3; });
+  level.lights.forEach(l => { l.l.intensity = l.base * (reduce ? 1 : .82 + .18 * Math.sin(t * 11 + l.ph) * Math.sin(t * 7.3 + l.ph * 2)); });
+  [0, 1].forEach(i => {
+    const p = shownP[i], A = avatars[i];
+    if (!p || !mode) { A.root.visible = false; lanterns[i].visible = false; return; }
+    A.root.visible = true; lanterns[i].visible = true;
+    A.root.position.set(p.x, p.y, p.z); A.root.rotation.y = p.yaw;
+    animateAvatar(A, dt, p);
+    lanterns[i].position.set(p.x - Math.sin(p.yaw) * .35 + Math.cos(p.yaw) * .25, p.y + heightOf(p) - .55, p.z - Math.cos(p.yaw) * .35 - Math.sin(p.yaw) * .25);
+    lanterns[i].intensity = 14 * (reduce ? 1 : .94 + .06 * Math.sin(now / 90 + i * 3));
+  });
+  renderer.shadowMap.needsUpdate = true;
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  renderer.setScissorTest(true);
+  renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); renderer.setClearColor(0x050706, 1); renderer.clear();
+  if (!mode) {
+    demoT += dt;
+    const c = lobbyCam;
+    c.position.set(L.w * T / 2, 1.7, L.h * T / 2); c.rotation.set(-.08, -demoT * .1 + .8, 0); c.aspect = W / H; c.updateProjectionMatrix();
+    lanterns[0].visible = true; lanterns[0].position.set(c.position.x, 1.3, c.position.z);
+    renderer.render(scene, c);
+    return;
+  }
+  for (const i of shown()) {
+    const b = shownP[i]; if (!b) continue;
+    const vr = rectOf($('view' + i)); if (vr.w < 2) continue;
+    const c = cams[i], bob = b.mv && !b.air && !reduce ? Math.sin(now / 95) * .03 : 0;
+    c.position.set(b.x, b.y + heightOf(b) - .12 + bob, b.z);
+    c.rotation.set(b.pitch || 0, b.yaw, 0);
+    c.aspect = vr.w / vr.h; c.updateProjectionMatrix();
+    handViews[i].position.y = -.12 + bob * .5;
+    renderer.setViewport(vr.x, vr.y, vr.w, vr.h); renderer.setScissor(vr.x, vr.y, vr.w, vr.h);
+    renderer.render(scene, c);
+    markSeen(i, b); drawMap(i, b, shownP[1 - i]);
+  }
 }
 
-function start() { buildTextures(); renderLevels(); initOnline(); requestAnimationFrame(frame); }
-(document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]) : Promise.resolve()).then(start);
+// ================= 起動 =================
+try {
+  buildTextures();
+  buildLevel(0);
+  renderLevels();
+  $('localBtn').disabled = false; $('lobbyErr').textContent = '';
+  $('stage').textContent = 'ステージ 1'; { const sm = document.createElement('small'); sm.textContent = M.LEVELS[0].name; $('stage').append(sm); }
+  initOnline();
+  keysHelp();
+  // 動作確認用（物理を決まった入力で進める）
+  window.__futari = {
+    bodies, M, get snap() { return snap; }, get level() { return level; },
+    sim(i, inp, secs) { const b = bodies[i], h = 1 / 120; const q = Object.assign({ fwd: 0, strafe: 0, turn: 0, jump: false, crouch: false }, inp); for (let k = 0; k < secs / h; k++) { testOff += h * 1000; stepBody(level.L, b, i, mode === 'local' ? bodies[1 - i] : shownP[1 - i], q, h); q.jump = false; } syncOut(performance.now() + 1000); return { x: b.x, y: b.y, z: b.z, ground: b.ground, plat: b.plat }; },
+    tp(i, tx, tz, yaw, cr) { const b = bodies[i]; Object.assign(b, { x: (tx + .5) * T, z: (tz + .5) * T, y: (t => isFinite(t) ? Math.max(0, t) : 0)(M.tileTop(level.L, wstate, [], i, tx, tz)), vy: 0, ground: true, yaw: yaw ?? b.yaw, cr: cr ? 1 : 0 }); b.safe = { x: b.x, y: b.y, z: b.z }; },
+    wt: () => worldTime(),
+  };
+  requestAnimationFrame(frame);
+} catch (e) {
+  $('lobbyErr').textContent = '3D表示を始められなかった: ' + e.message;
 }
+}
+</script>
+<script>
+// three.js が読み込めなかった場合の案内
+setTimeout(() => { if (!window.__futari) { const e = document.getElementById('lobbyErr'); if (e && !e.textContent.startsWith('3D表示')) e.textContent = '3Dの部品を読み込めなかった。ネット接続を確かめて、ページを開き直してほしい。'; } }, 15000);
 </script>
 </body>
 </html>

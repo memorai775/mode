@@ -1,11 +1,11 @@
 // ふたりの迷宮 — オンライン協力用サーバー
 // 起動: npm install && npm start   （PORT 環境変数で待ち受けポートを変更、既定 8080）
-// ゲームの判定はすべてサーバー側の Game が行い、両プレイヤーに状態を配信する。
+// 各プレイヤーは自分の動きを送り、仕掛け（板・扉・鍵・レバー・クリア判定）はサーバーの World が判定して配信する。
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
-const { Game } = require('./core.js');
+const { World } = require('./core.js');
 
 const PORT = +process.env.PORT || 8080;
 const FILES = {
@@ -38,17 +38,20 @@ function newCode() {
 }
 const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
 function broadcast(room) {
-  const snap = room.game.snapshot();
+  room.dirty = false;
+  const snap = room.game.snapshot(Date.now());
   const online = room.players.map(p => !!p);
   room.players.forEach(p => send(p, { t: 'state', snap, online }));
 }
+// 位置の配信は1秒に20回まで（仕掛けが変わった時はすぐ送る）
+setInterval(() => rooms.forEach(r => r.dirty && broadcast(r)), 50);
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 wss.on('connection', ws => {
   ws.alive = true; ws.room = null; ws.role = -1;
   ws.on('pong', () => { ws.alive = true; });
   // 1秒あたりの入力数を制限（連打・不正な大量送信対策）
-  let budget = 30; const refill = setInterval(() => { budget = 30; }, 1000);
+  let budget = 60; const refill = setInterval(() => { budget = 60; }, 1000);
 
   ws.on('message', raw => {
     if (--budget < 0) return;
@@ -57,7 +60,7 @@ wss.on('connection', ws => {
 
     if (m.t === 'create' && !ws.room) {
       const code = newCode();
-      const room = { code, game: new Game(0), players: [ws, null] };
+      const room = { code, game: new World(0), players: [ws, null], dirty: false };
       rooms.set(code, room); ws.room = room; ws.role = 0;
       send(ws, { t: 'joined', code, role: 0 });
       broadcast(room);
@@ -78,6 +81,11 @@ wss.on('connection', ws => {
     if (m.t === 'act' && ws.room) {
       ws.room.game.act(ws.role, String(m.a).slice(0, 8));
       broadcast(ws.room);
+    }
+    if (m.t === 'pos' && ws.room && m.epoch === ws.room.game.epoch) {
+      const g = ws.room.game, v = g.ver;
+      g.setPlayer(ws.role, m.p, Date.now());
+      if (g.ver !== v) broadcast(ws.room); else ws.room.dirty = true;
     }
   });
 
