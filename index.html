@@ -10,7 +10,7 @@
 <style>
 /* VOICE: 二人で声をかけ合う、少し緊張感のある探検。
    IDEA: ランタンの灯りだけが頼りの、古い石造りの地下迷宮。跳んで、乗って、支え合う。
-   PICTURE: 実写寄りの3D一人称ビュー（石・木・鉄の質感、ランタンの光と影）を左右に並べる。
+   PICTURE: 実写寄りの3D一人称ビュー（石・木・鉄の質感、ランタンの光と影）を大きく1画面で。相方とはオンラインでつながる。
    COLOUR and TYPE: 苔むした深緑の石 + 朱のあか + 水色のあお + 金の仕掛け / Dela Gothic One + M PLUS Rounded 1c。
    LAYOUT: 上に題とステージ名、中央に大きな視点、その下に記録・操作・仕掛け・ステージ選択。 */
 :root{color-scheme:light dark;--bg:light-dark(#e9e4d6,#101613);--panel:light-dark(#f7f3e8,#18211d);--ink:light-dark(#1d2420,#e8eee6);--mute:light-dark(#5d675f,#9fb0a5);--line:light-dark(#d3ccb8,#2a3731);--red:#ff5a3c;--blue:#35b4ff;--gold:#e8b93c}
@@ -22,12 +22,11 @@ h1{font:400 clamp(28px,4vw,40px)/1.05 "Dela Gothic One",sans-serif;margin:0;lett
 h1 .a{color:var(--red)}h1 .b{color:var(--blue)}
 .stage{font-weight:800;font-size:17px}.stage small{color:var(--mute);font-weight:500;font-size:15px;margin-left:6px}
 .wrap{max-width:1240px;margin:auto;padding:8px max(4vw,14px) 28px}
-.game{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;background:#050706;padding:10px;border-radius:18px;box-shadow:0 18px 40px -18px #0009;touch-action:none}
-.game.solo{grid-template-columns:minmax(0,1fr)}
+.game{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;background:#050706;padding:10px;border-radius:18px;box-shadow:0 18px 40px -18px #0009;touch-action:none}
 .game:has(.lobby:not([hidden])){min-height:560px}
 .game:has(.lobby:not([hidden])) .view{visibility:hidden}
 #gl{position:absolute;inset:0;width:100%;height:100%;border-radius:18px;display:block}
-.view{position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden}
+.view{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden}
 .view.r{box-shadow:0 0 0 3px var(--red)}.view.b{box-shadow:0 0 0 3px var(--blue)}
 .view[hidden]{display:none}
 .tag{position:absolute;left:10px;top:8px;font-weight:800;font-size:15px;color:#fff;text-shadow:0 1px 3px #000;display:flex;gap:8px;align-items:center}
@@ -56,10 +55,8 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
 .levels button{padding:0;font-size:16px;position:relative}
 .levels button.on{background:var(--ink);color:var(--bg)}
 .levels button.done::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--gold)}
-.pads{display:none;justify-content:space-between;gap:12px;margin-top:12px}
-.pads.one{justify-content:center}
+.pads{display:none;justify-content:center;gap:12px;margin-top:12px}
 .pad{display:grid;grid-template-columns:repeat(4,54px);grid-template-rows:repeat(2,50px);gap:4px}
-.pad[hidden]{display:none}
 .pad button{padding:0;font-size:13px;min-height:0;touch-action:none;user-select:none;-webkit-user-select:none;line-height:1.1}
 .pad.r button{background:color-mix(in srgb,var(--red) 22%,var(--panel));border-color:color-mix(in srgb,var(--red) 50%,var(--line))}
 .pad.b button{background:color-mix(in srgb,var(--blue) 22%,var(--panel));border-color:color-mix(in srgb,var(--blue) 50%,var(--line))}
@@ -105,16 +102,12 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
   </div>
   <div class="game" id="game">
     <canvas id="gl"></canvas>
-    <div class="view r" id="view0"><div class="cross"></div><canvas class="map" id="map0" width="10" height="10"></canvas>
-      <div class="tag"><i style="background:var(--red)"></i>あか の視点</div><div class="msg" id="msg0"></div></div>
-    <div class="view b" id="view1"><div class="cross"></div><canvas class="map" id="map1" width="10" height="10"></canvas>
-      <div class="tag"><i style="background:var(--blue)"></i>あお の視点</div><div class="msg" id="msg1"></div></div>
+    <div class="view" id="view"><div class="cross"></div><canvas class="map" id="map" width="10" height="10"></canvas>
+      <div class="tag" id="tag"></div><div class="msg" id="msg"></div></div>
     <div class="lobby" id="lobby"><div class="box">
-      <h3>どうやって遊ぶ？</h3>
-      <button class="primary" id="localBtn" disabled>同じ画面でふたりで遊ぶ</button>
-      <p>1台のキーボードやスマホを、ふたりで分け合う。画面は左右に分かれる。</p>
-      <hr style="border:0;border-top:1px solid var(--line);margin:4px 0">
-      <button id="createBtn" disabled>オンライン：部屋を作る</button>
+      <h3>ふたりで脱出しよう</h3>
+      <p>オンラインで相方とつながって遊ぶ。ひとりが部屋を作り、もうひとりがコードで入る。</p>
+      <button class="primary" id="createBtn" disabled>部屋を作る</button>
       <div class="row"><input id="codeIn" maxlength="4" placeholder="コード4文字" autocomplete="off" aria-label="部屋コード"><button id="joinBtn" disabled>部屋に入る</button></div>
       <p id="netNote">部屋を作るとコードが出る。相方はそのコードで入る。それぞれ自分の画面で、自分の目線だけが見える。</p>
       <div class="err" id="lobbyErr" role="alert">3Dの準備中…</div>
@@ -127,13 +120,9 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
   </div>
   <p class="hint" id="hint"></p>
   <div class="pads">
-    <div class="pad r" id="pad0" data-who="0">
+    <div class="pad" id="pad">
       <button data-k="l">↺<br>左</button><button data-k="f">▲<br>前</button><button data-k="r">↻<br>右</button><button data-k="j">ジャンプ</button>
-      <button data-k="c">しゃがむ</button><button data-k="b">▼<br>後</button><span style="grid-column:span 2;display:grid;place-items:center;font-weight:800;color:var(--red)">あか</span>
-    </div>
-    <div class="pad b" id="pad1" data-who="1">
-      <button data-k="l">↺<br>左</button><button data-k="f">▲<br>前</button><button data-k="r">↻<br>右</button><button data-k="j">ジャンプ</button>
-      <button data-k="c">しゃがむ</button><button data-k="b">▼<br>後</button><span style="grid-column:span 2;display:grid;place-items:center;font-weight:800;color:var(--blue)">あお</span>
+      <button data-k="c">しゃがむ</button><button data-k="b">▼<br>後</button>
     </div>
   </div>
   <div class="below">
@@ -340,6 +329,89 @@ function plane(w, d, x, y, z) {
   g.translate(x, y, z); return g;
 }
 
+// ---------- ハリケーンランタン（灯油式。真鍮のタンク・ガラスのほや・針金の枠・持ち手） ----------
+function haloTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(.18, 'rgba(255,170,80,.55)'); gr.addColorStop(.5, 'rgba(255,120,40,.12)'); gr.addColorStop(1, 'rgba(255,100,30,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+}
+const LAN = (() => {
+  const v = (x, y) => new THREE.Vector2(x, y);
+  const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => v(x, y)), seg);
+  // 使い込んだ真鍮と、すすけた鉄
+  const brass = new THREE.MeshStandardMaterial({ color: 0x9c7a3c, metalness: .92, roughness: .38 });
+  const tin = new THREE.MeshStandardMaterial({ color: 0x2f2b27, metalness: .75, roughness: .55 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xfff1dc, metalness: 0, roughness: .06, transparent: true, opacity: .22, clearcoat: 1, clearcoatRoughness: .05, emissive: 0xff9a40, emissiveIntensity: .18, side: THREE.DoubleSide, depthWrite: false });
+  const soot = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .35, alphaMap: gradTex(), side: THREE.DoubleSide, depthWrite: false });
+  const flameO = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const flameI = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const flameB = new THREE.MeshBasicMaterial({ color: 0x3a6cff, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const halo = new THREE.SpriteMaterial({ map: haloTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
+  const globePts = [[.03, .092], [.044, .1], [.056, .122], [.062, .15], [.058, .178], [.046, .2], [.032, .214]];
+  const geo = {
+    fount: lathe([[0, 0], [.066, 0], [.074, .006], [.079, .022], [.079, .036], [.074, .05], [.06, .064], [.04, .072], [.03, .074], [0, .074]]),
+    rim: new THREE.TorusGeometry(.077, .004, 8, 32),
+    collar: lathe([[.03, .074], [.034, .078], [.034, .09], [.028, .094], [0, .094]], 20),
+    globe: lathe(globePts, 32),
+    sootG: lathe([[.046, .2], [.032, .214], [.02, .222]], 24),
+    cap: lathe([[.028, .214], [.04, .216], [.05, .224], [.052, .232], [.046, .242], [.03, .25], [.022, .252], [.022, .266], [.016, .272], [.004, .276], [0, .276]], 28),
+    flame: lathe([[0, 0], [.0055, .003], [.0085, .011], [.0082, .021], [.0055, .032], [.0025, .041], [0, .048]], 16),
+    wick: new THREE.BoxGeometry(.016, .006, .003),
+    bail: new THREE.TorusGeometry(.088, .0024, 6, 40, Math.PI),
+    grip: new THREE.CylinderGeometry(.006, .006, .04, 10),
+  };
+  // 針金の枠：ほやの形に沿って4本
+  geo.guards = [0, 1, 2, 3].map(k => {
+    const a = k * Math.PI / 2 + Math.PI / 4;
+    const pts = globePts.map(([r, y]) => new THREE.Vector3(Math.cos(a) * (r + .009), y, Math.sin(a) * (r + .009)));
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .0018, 5);
+  });
+  geo.ring = new THREE.TorusGeometry(.071, .0018, 5, 32);
+  // 左右の空気管（タンクから天蓋へ）
+  geo.tubes = [-1, 1].map(sx => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    [.062, .05], [.08, .07], [.086, .1], [.086, .2], [.078, .228], [.05, .238]].map(([x, y]) => new THREE.Vector3(sx * x, y, 0))), 32, .0052, 8));
+  return { brass, tin, glass, soot, flameO, flameI, flameB, halo, geo };
+})();
+// 持ち手の頂点を原点にしたランタン。pivot を揺らすと振り子のように揺れる
+function makeLantern(scale) {
+  const { geo } = LAN, pivot = new THREE.Group(), body = new THREE.Group();
+  body.position.y = -.33; pivot.add(body); pivot.scale.setScalar(scale);
+  const add = (g, m, f) => { const o = new THREE.Mesh(g, m); if (f) f(o); body.add(o); return o; };
+  add(geo.fount, LAN.brass); add(geo.rim, LAN.brass, o => { o.rotation.x = Math.PI / 2; o.position.y = .03; });
+  add(geo.collar, LAN.brass); add(geo.wick, LAN.tin, o => o.position.y = .096);
+  add(geo.cap, LAN.tin);
+  geo.tubes.forEach(g => add(g, LAN.tin));
+  geo.guards.forEach(g => add(g, LAN.tin));
+  for (const y of [.15]) add(geo.ring, LAN.tin, o => { o.rotation.x = Math.PI / 2; o.position.y = y; o.scale.setScalar(.88); });
+  add(geo.bail, LAN.tin, o => { o.position.y = .238; });
+  add(geo.grip, LAN.tin, o => { o.rotation.z = Math.PI / 2; o.position.y = .326; });
+  const flame = new THREE.Group(); flame.position.y = .098; body.add(flame);
+  const fo = new THREE.Mesh(geo.flame, LAN.flameO); flame.add(fo);
+  const fi = new THREE.Mesh(geo.flame, LAN.flameI); fi.scale.set(.55, .62, .55); fi.position.y = .002; flame.add(fi);
+  const fb = new THREE.Mesh(geo.flame, LAN.flameB); fb.scale.set(1.05, .22, 1.05); fb.position.y = -.002; flame.add(fb);
+  const halo = new THREE.Sprite(LAN.halo); halo.scale.setScalar(.34); halo.position.y = .02; flame.add(halo);
+  add(geo.globe, LAN.glass, o => o.renderOrder = 2); add(geo.sootG, LAN.soot, o => o.renderOrder = 3);
+  const anchor = new THREE.Object3D(); anchor.position.y = .02; flame.add(anchor);
+  return { pivot, flame, halo, anchor, swing: { x: 0, z: 0, vx: 0, vz: 0 } };
+}
+// 炎のゆらぎ（自然に見えるよう、周期の違う揺れを重ねる）
+function flicker(t, seed) {
+  return reduce ? 1 : .86 + .08 * Math.sin(t * 9.1 + seed) + .05 * Math.sin(t * 23.7 + seed * 3) + .04 * Math.sin(t * 3.3 + seed * 5) * Math.sin(t * 41 + seed);
+}
+function updateLantern(lan, t, seed, dt, push) {
+  const f = flicker(t, seed);
+  lan.flame.scale.set(1 + (1 - f) * .4, f * 1.05, 1 + (1 - f) * .4);
+  lan.flame.rotation.z = reduce ? 0 : Math.sin(t * 5.7 + seed) * .06 + lan.swing.z * -.6;
+  lan.halo.material.opacity = .75 + (f - .9) * 1.5;
+  // 振り子（push = 体の動きによる揺さぶり）
+  const s = lan.swing, k = 38, d = 3.2;
+  s.vx += (-k * s.x - d * s.vx + (push ? push.x : 0)) * dt; s.vz += (-k * s.z - d * s.vz + (push ? push.z : 0)) * dt;
+  s.x += s.vx * dt; s.z += s.vz * dt;
+  s.x = Math.max(-.6, Math.min(.6, s.x)); s.z = Math.max(-.6, Math.min(.6, s.z));
+  return f;
+}
+
 // ---------- 人型アバター ----------
 const LOOK = [
   { jacket: 0xc23a22, pants: 0x2b2a30, hair: 0x5a3320, scarf: 0xe8b020, skin: 0xe9b48f },
@@ -371,13 +443,10 @@ function avatar(i) {
   };
   const arms = [-1, 1].map(s => { const [sh, el] = limb(hips, s * .23, .52, .22, jacket, .055); const fa = cap(.048, .2, jacket); fa.position.y = -.13; el.add(fa); const hand = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), skin); hand.position.y = -.28; el.add(hand); return { sh, el }; });
   const legs = [-1, 1].map(s => { const [hp, kn] = limb(hips, s * .1, 0, .3, pants, .075); const sh = cap(.065, .28, pants); sh.position.y = -.18; kn.add(sh); const b = new THREE.Mesh(new THREE.BoxGeometry(.11, .09, .24), boot); b.position.set(0, -.38, -.04); kn.add(b); return { hp, kn }; });
-  const lan = new THREE.Group(); lan.position.y = -.33; arms[1].el.add(lan);
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .11, 12), new THREE.MeshStandardMaterial({ color: 0xffd28a, emissive: 0xffb04a, emissiveIntensity: 3, roughness: .3 })); glass.position.y = -.08; lan.add(glass);
-  const ironM = new THREE.MeshStandardMaterial({ color: 0x2b2622, metalness: .8, roughness: .5 });
-  for (const y of [-.02, -.14]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .02, 12), ironM); c.position.y = y; lan.add(c); }
-  root.traverse(o => { if (o.isMesh) { o.layers.set(1 + i); o.receiveShadow = true; } });
+  const lan = makeLantern(.85); lan.pivot.position.y = -.29; arms[1].el.add(lan.pivot);
+  root.traverse(o => { if (o.isMesh || o.isSprite) o.layers.set(1 + i); if (o.isMesh && !lan.pivot.getObjectById(o.id)) o.receiveShadow = true; });
   hips.position.y = .95;
-  return { root, hips, neck, arms, legs, phase: 0, crouch: 0 };
+  return { root, hips, neck, arms, legs, lan, phase: 0, crouch: 0 };
 }
 function animateAvatar(A, dt, st) {
   const sp = st.mv ? 1 : 0;
@@ -398,12 +467,14 @@ function animateAvatar(A, dt, st) {
     a.sh.rotation.z = (j ? -1 : 1) * (.08 + air * .3);
     a.el.rotation.x = j === 1 ? -.6 : -.25 - Math.abs(sw) * .2;
   });
+  const a1 = A.arms[1], sw2 = A.lan.swing;
+  A.lan.pivot.rotation.set(-(A.hips.rotation.x + a1.sh.rotation.x + a1.el.rotation.x) + sw2.x, 0, -a1.sh.rotation.z + sw2.z);
 }
 
 // ---------- ステージの組み立て ----------
 let level = null;
 const lanterns = [0, 1].map(() => {
-  const l = new THREE.PointLight(0xffd2a0, 13, 16, 1.6); l.castShadow = true;
+  const l = new THREE.PointLight(0xffb469, 9, 16, 1.2); l.castShadow = true;
   l.shadow.mapSize.set(512, 512); l.shadow.camera.near = .2; l.shadow.camera.far = 16; l.shadow.bias = -.004; l.shadow.radius = 3;
   scene.add(l); return l;
 });
@@ -412,17 +483,16 @@ avatars.forEach(a => scene.add(a.root));
 // 一人称の手元（自分のランタン）
 const handViews = [0, 1].map(i => {
   const g = new THREE.Group();
-  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.05, .3, 4, 10), new THREE.MeshStandardMaterial({ color: LOOK[i].jacket, roughness: .85 }));
-  sleeve.rotation.x = 1.25; sleeve.position.set(.02, -.06, .2); g.add(sleeve);
-  const hand = new THREE.Mesh(new THREE.SphereGeometry(.04, 12, 10), new THREE.MeshStandardMaterial({ color: LOOK[i].skin, roughness: .6 })); hand.position.set(0, 0, 0); g.add(hand);
-  const ironM = new THREE.MeshStandardMaterial({ color: 0x2b2622, metalness: .8, roughness: .5 });
-  const bail = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .07, 6), ironM); bail.position.set(0, -.05, 0); g.add(bail);
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, .09, 14), new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc070, emissiveIntensity: 2.5 })); glass.position.set(0, -.14, 0); g.add(glass);
-  for (const y of [-.09, -.19]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .016, 14), ironM); c.position.set(0, y, 0); g.add(c); }
-  for (let k = 0; k < 4; k++) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .1, 4), ironM); r.position.set(Math.cos(k * 1.57) * .042, -.14, Math.sin(k * 1.57) * .042); g.add(r); }
-  g.position.set(.3, -.12, -.55);
-  g.traverse(o => { if (o.isMesh) o.layers.set(3 + i); });
-  cams[i].add(g); return g;
+  // 腕は画面の右下から手元へ（ランタンの後ろを通らないよう外側へ逃がす）
+  const dir = new THREE.Vector3(.3, -.2, .5).normalize();
+  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .42, 4, 12), new THREE.MeshStandardMaterial({ color: LOOK[i].jacket, roughness: .85 }));
+  sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); sleeve.position.copy(dir).multiplyScalar(.27); g.add(sleeve);
+  const skin = new THREE.MeshStandardMaterial({ color: LOOK[i].skin, roughness: .6 });
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(.032, 14, 10), skin); fist.scale.set(1.1, .9, 1.2); fist.position.set(0, .012, .01); g.add(fist);
+  const lan = makeLantern(.78); g.add(lan.pivot);
+  g.position.set(.26, -.03, -.52);
+  g.traverse(o => { if (o.isMesh || o.isSprite) o.layers.set(3 + i); });
+  cams[i].add(g); return { g, lan };
 });
 
 function disposeLevel() {
@@ -666,15 +736,15 @@ const bodies = [null, null];
 const shownP = [null, null];
 const inputs = [0, 1].map(() => ({ fwd: 0, strafe: 0, turn: 0, jump: false, crouch: false }));
 let seen = [null, null], tipIdx = 0;
-const shown = () => mode === 'online' ? [me] : [0, 1];
-const controlled = () => mode === 'online' ? [me] : mode === 'local' ? [0, 1] : [];
+const shown = () => mode && me >= 0 ? [me] : [];
+const controlled = shown;
 
 function applySnap(s, online) {
   if (!level || s.li !== level.li) buildLevel(s.li);
   const L = level.L;
   const fresh = s.epoch !== curEpoch || !snap;
   snap = s; wstate = s;
-  if (mode !== 'local') { const off = s.now - Date.now(); clockOff = fresh ? off : clockOff * .9 + off * .1; }
+  { const off = s.now - Date.now(); clockOff = fresh ? off : clockOff * .9 + off * .1; }
   if (fresh) {
     curEpoch = s.epoch;
     for (const i of controlled()) bodies[i] = mkBody(L, i);
@@ -711,8 +781,9 @@ function renderLevels() {
     `<button class="${snap && i === snap.li ? 'on' : ''} ${save.done[i] ? 'done' : ''}" data-i="${i}" aria-label="ステージ${i + 1} ${lv.name}">${i + 1}</button>`).join('');
 }
 function say(who, text) {
-  const t = $('msg' + who); if (!t) return; t.textContent = text; t.classList.add('show');
-  clearTimeout(say['h' + who]); say['h' + who] = setTimeout(() => t.classList.remove('show'), 2600);
+  if (who !== me) return;
+  const t = $('msg'); t.textContent = text; t.classList.add('show');
+  clearTimeout(say.h); say.h = setTimeout(() => t.classList.remove('show'), 2600);
 }
 const LEG = [
   ['xyzw', PLATE_COL.x, '感圧板 — 乗っている間、同じ印の扉が開く'],
@@ -735,30 +806,23 @@ function renderLegend(L) {
   $('legend').innerHTML = LEG.filter(([chars]) => [...chars].some(c => flat.includes(c))).map(([, col, t]) => `<li><i style="background:${col}"></i><span>${t}</span></li>`).join('');
 }
 function keysHelp() {
-  $('keysHelp').innerHTML = mode === 'online'
+  $('keysHelp').innerHTML = mode
     ? `<span><span class="dot" style="background:${PCOL[me]}"></span>${NAMES[me]}</span><span><kbd>W</kbd><kbd>S</kbd>前後 <kbd>A</kbd><kbd>D</kbd>横 <kbd>←</kbd><kbd>→</kbd>向き</span>
        <span>動作</span><span><kbd>Space</kbd>ジャンプ <kbd>Shift</kbd>/<kbd>C</kbd>しゃがむ</span>
        <span>視点</span><span>画面をクリックするとマウスで見回せる（<kbd>Esc</kbd>で解除）</span>
        <span>その他</span><span><kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`
-    : `<span><span class="dot" style="background:var(--red)"></span>あか</span><span><kbd>W</kbd><kbd>S</kbd>前後 <kbd>A</kbd><kbd>D</kbd>向き <kbd>Space</kbd>ジャンプ <kbd>左Shift</kbd>しゃがむ</span>
-       <span><span class="dot" style="background:var(--blue)"></span>あお</span><span><kbd>↑</kbd><kbd>↓</kbd>前後 <kbd>←</kbd><kbd>→</kbd>向き <kbd>Enter</kbd>ジャンプ <kbd>右Shift</kbd>しゃがむ</span>
-       <span>その他</span><span><kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`;
+    : `<span>移動</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> と <kbd>←</kbd><kbd>→</kbd>（向き）</span>
+       <span>動作</span><span><kbd>Space</kbd>ジャンプ <kbd>Shift</kbd>/<kbd>C</kbd>しゃがむ</span>
+       <span>視点</span><span>部屋に入ったあと、画面をクリックするとマウスで見回せる</span>`;
 }
 
 // ---------- 入力 ----------
 const held = new Set();
-const padHeld = [{}, {}];
+const padHeld = {};
 function readKeys() {
   const k = c => held.has(c) ? 1 : 0;
-  if (mode === 'local') {
-    [0, 1].forEach(i => {
-      const p = padHeld[i], kb = i === 0
-        ? { f: k('KeyW'), b: k('KeyS'), l: k('KeyA'), r: k('KeyD'), c: k('ShiftLeft') || k('KeyC') }
-        : { f: k('ArrowUp'), b: k('ArrowDown'), l: k('ArrowLeft'), r: k('ArrowRight'), c: k('ShiftRight') || k('Period') };
-      Object.assign(inputs[i], { fwd: (kb.f || p.f ? 1 : 0) - (kb.b || p.b ? 1 : 0), turn: (kb.l || p.l ? 1 : 0) - (kb.r || p.r ? 1 : 0), strafe: 0, crouch: !!(kb.c || p.c) });
-    });
-  } else if (mode === 'online') {
-    const p = padHeld[me];
+  if (mode && me >= 0) {
+    const p = padHeld;
     Object.assign(inputs[me], {
       fwd: Math.sign(k('KeyW') + k('ArrowUp') + (p.f ? 1 : 0) - k('KeyS') - k('ArrowDown') - (p.b ? 1 : 0)),
       strafe: k('KeyD') - k('KeyA'), turn: Math.sign(k('ArrowLeft') - k('ArrowRight') + (p.l ? 1 : 0) - (p.r ? 1 : 0)),
@@ -773,26 +837,23 @@ addEventListener('keydown', e => {
   held.add(e.code);
   const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
   if (enter && snap && snap.cleared) { e.preventDefault(); act('next'); return; }
-  if (mode === 'local') {
-    if (e.code === 'Space') inputs[0].jump = true;
-    if (enter || e.code === 'Slash' || e.code === 'Numpad0') { e.preventDefault(); inputs[1].jump = true; }
-  } else if (e.code === 'Space') inputs[me].jump = true;
+  if (e.code === 'Space' && me >= 0) inputs[me].jump = true;
   if (e.code === 'KeyR') act('reset');
   if (e.code === 'KeyH') hint();
   if (e.code === 'KeyM') showMap = !showMap;
 });
 addEventListener('keyup', e => held.delete(e.code));
 addEventListener('blur', () => held.clear());
-document.querySelectorAll('.pad').forEach(pad => {
-  const who = () => mode === 'online' ? me : +pad.dataset.who;
+{
+  const pad = $('pad');
   pad.addEventListener('pointerdown', e => {
-    const b = e.target.closest('button'); if (!b || who() < 0) return; e.preventDefault();
+    const b = e.target.closest('button'); if (!b || me < 0) return; e.preventDefault();
     try { b.setPointerCapture(e.pointerId); } catch (er) {}
-    const k = b.dataset.k; if (k === 'j') inputs[who()].jump = true; else padHeld[who()][k] = true;
+    const k = b.dataset.k; if (k === 'j') inputs[me].jump = true; else padHeld[k] = true;
   });
-  const up = e => { const b = e.target.closest('button'); if (b && who() >= 0) padHeld[who()][b.dataset.k] = false; };
+  const up = e => { const b = e.target.closest('button'); if (b) padHeld[b.dataset.k] = false; };
   pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
-});
+}
 let showMap = true;
 $('game').addEventListener('click', e => {
   if (mode !== 'online' || e.target.closest('button,input,.lobby,.clear')) return;
@@ -813,18 +874,18 @@ function hint() {
   if (!level) return;
   const tips = level.L.tips; if (!tips.length) return;
   const t = `ヒント ${tipIdx % tips.length + 1}/${tips.length}: ${tips[tipIdx % tips.length]}`; tipIdx++;
-  (mode ? shown() : [0, 1]).forEach(w => say(w, t));
+  say(me, t);
 }
 
 // ---------- 遊び方ごとの接続 ----------
 function setLayout() {
-  const solo = mode === 'online';
-  $('game').classList.toggle('solo', solo);
-  [0, 1].forEach(i => { $('view' + i).hidden = solo && i !== me; $('pad' + i).hidden = solo && i !== me; });
-  document.querySelector('.pads').classList.toggle('one', solo);
-  $('netbar').classList.toggle('show', solo);
-  $('youAre').textContent = solo ? `あなたは「${NAMES[me]}」` : '';
-  $('youAre').style.color = solo ? PCOL[me] : '';
+  const on = !!mode && me >= 0;
+  $('view').className = 'view' + (on ? (me ? ' b' : ' r') : '');
+  $('pad').className = 'pad' + (on ? (me ? ' b' : ' r') : '');
+  $('tag').innerHTML = on ? `<i style="background:${PCOL[me]}"></i>${NAMES[me]} の視点` : '';
+  $('netbar').classList.toggle('show', on);
+  $('youAre').textContent = on ? `あなたは「${NAMES[me]}」` : '';
+  $('youAre').style.color = on ? PCOL[me] : '';
   keysHelp();
 }
 function begin(m, role, n, code) {
@@ -838,8 +899,7 @@ function toLobby(msg) {
   if (net) { const n = net; net = null; n.leave(); }
   mode = null; me = -1; snap = null; curEpoch = -1; shownP[0] = shownP[1] = null;
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  $('lobby').hidden = false; $('netbar').classList.remove('show'); $('game').classList.remove('solo');
-  [0, 1].forEach(i => $('view' + i).hidden = false);
+  $('lobby').hidden = false; setLayout();
   $('lobbyErr').textContent = msg || '';
   $('clear').classList.remove('show');
 }
@@ -851,20 +911,9 @@ $('copyBtn').onclick = async () => {
   setTimeout(() => $('copyBtn').textContent = '招待リンクをコピー', 1800);
 };
 
-// ローカル（同じ画面）: このページが進行役
-let localWorld = null;
-$('localBtn').onclick = () => {
-  localWorld = new M.World(0);
-  begin('local', -1, { act(a) { localWorld.act(0, a); applySnap(localWorld.snapshot()); }, leave() { localWorld = null; } });
-  applySnap(localWorld.snapshot());
-};
 let lastSend = 0;
 function syncOut(now) {
-  if (mode === 'local' && localWorld) {
-    const v = localWorld.ver;
-    [0, 1].forEach(i => bodies[i] && localWorld.setPlayer(i, bodies[i]));
-    if (localWorld.ver !== v || now - lastSend > 100) { lastSend = now; applySnap(localWorld.snapshot()); }
-  } else if (mode === 'online' && net && bodies[me] && now - lastSend > 66) {
+  if (mode === 'online' && net && bodies[me] && now - lastSend > 66) {
     lastSend = now; const b = bodies[me];
     net.pos({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, cr: b.cr, mv: b.mv, air: b.air });
   }
@@ -959,7 +1008,7 @@ function initOnline() {
     note.textContent = 'オンライン機能に接続中…';
     window.claude.use('room').then(room => {
       if (room) { note.textContent = '部屋を作るとコードが出る。相方はこのページを開いてコードで入る。それぞれ自分の目線だけが見える。'; enable(roomBackend(room)); }
-      else note.textContent = 'このページではオンライン機能が使えない。同じ画面で遊ぶか、サーバー版（npm start）を使おう。';
+      else note.textContent = 'このページではオンライン機能が使えない。サーバー版（npm start）で開いたページを使おう。';
     }, () => { note.textContent = 'オンライン機能に接続できなかった。'; });
   } else if (/^https?:$/.test(location.protocol)) enable(wsBackend());
   else note.textContent = 'オンラインで遊ぶには、サーバー（npm start）で開いたページを使おう。';
@@ -996,7 +1045,7 @@ function markSeen(i, b) {
   for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const tx = Math.floor(ox) + x, tz = Math.floor(oz) + y; if (tx >= 0 && tz >= 0 && tx < L.w && tz < L.h) sn[tz * L.w + tx] = 1; }
 }
 function drawMap(i, b, partner) {
-  const cv = $('map' + i), L = level.L;
+  const cv = $('map'), L = level.L;
   if (!showMap) { cv.style.display = 'none'; return; } cv.style.display = '';
   const s = Math.max(3, Math.floor(Math.min(180 / L.w, 100 / L.h)));
   if (cv.width !== L.w * s + 8) { cv.width = L.w * s + 8; cv.height = L.h * s + 8; }
@@ -1027,6 +1076,7 @@ function drawMap(i, b, partner) {
 }
 
 let last = performance.now(), demoT = 0;
+const lanPrev = [null, null];
 const tmpV = new THREE.Vector3();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1039,7 +1089,7 @@ function frame(now) {
     const ctrl = controlled(), sub = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / sub;
     for (let k = 0; k < sub; k++) for (const i of ctrl) {
       if (!bodies[i]) continue;
-      const partner = mode === 'local' ? bodies[1 - i] : shownP[1 - i];
+      const partner = shownP[1 - i];
       stepBody(L, bodies[i], i, partner, inputs[i], h);
     }
     syncOut(now);
@@ -1078,8 +1128,26 @@ function frame(now) {
     A.root.visible = true; lanterns[i].visible = true;
     A.root.position.set(p.x, p.y, p.z); A.root.rotation.y = p.yaw;
     animateAvatar(A, dt, p);
-    lanterns[i].position.set(p.x - Math.sin(p.yaw) * .35 + Math.cos(p.yaw) * .25, p.y + heightOf(p) - .55, p.z - Math.cos(p.yaw) * .35 - Math.sin(p.yaw) * .25);
-    lanterns[i].intensity = 14 * (reduce ? 1 : .94 + .06 * Math.sin(now / 90 + i * 3));
+    // 揺さぶり：歩くと前後、曲がると左右に振れる
+    const pv = lanPrev[i], dyaw = pv ? Math.atan2(Math.sin(p.yaw - pv.yaw), Math.cos(p.yaw - pv.yaw)) : 0;
+    const vx = pv ? (p.x - pv.x) / Math.max(dt, 1e-3) : 0, vz = pv ? (p.z - pv.z) / Math.max(dt, 1e-3) : 0, vy = pv ? (p.y - pv.y) / Math.max(dt, 1e-3) : 0;
+    const fwdV = -(vx * Math.sin(p.yaw) + vz * Math.cos(p.yaw)), sideV = vx * Math.cos(p.yaw) - vz * Math.sin(p.yaw);
+    const acc = { x: pv ? (fwdV - pv.f) / Math.max(dt, 1e-3) : 0, s: pv ? (sideV - pv.s) / Math.max(dt, 1e-3) : 0 };
+    lanPrev[i] = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, f: fwdV, s: sideV };
+    const step = p.mv && !p.air ? Math.sin(now / 95) : 0;
+    const push = reduce ? null : { x: Math.max(-40, Math.min(40, -acc.x * 1.4)) + step * 2.2 + (p.air ? -vy * .8 : 0), z: Math.max(-40, Math.min(40, acc.s * 1.4 + dyaw / Math.max(dt, 1e-3) * 2.5)) };
+    const isMe = i === me, lan = isMe ? handViews[i].lan : A.lan;
+    const f = updateLantern(lan, now / 1000, i * 7.1, dt, push);
+    if (isMe) { const s = lan.swing; lan.pivot.rotation.set(s.x * .8, 0, s.z * .8); }
+    else updateLantern(handViews[i].lan, now / 1000, i * 7.1, 0, null);
+    if (!isMe) A.root.updateMatrixWorld(true);
+    else { const c = cams[i]; c.position.set(p.x, p.y + heightOf(p) - .12, p.z); c.rotation.set(p.pitch || 0, p.yaw, 0); c.updateMatrixWorld(true); }
+    // 光源は炎から少し外へずらす（すぐそばの体やタンクが白飛びしないように）
+    lan.anchor.getWorldPosition(lanterns[i].position);
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+    const o = isMe ? [.28, 0] : [.15, .22];
+    lanterns[i].position.x += fx * o[0] + rx * o[1]; lanterns[i].position.z += fz * o[0] + rz * o[1]; lanterns[i].position.y += .04;
+    lanterns[i].intensity = 9.5 * f;
   });
   renderer.shadowMap.needsUpdate = true;
   const W = canvas.clientWidth, H = canvas.clientHeight;
@@ -1095,12 +1163,12 @@ function frame(now) {
   }
   for (const i of shown()) {
     const b = shownP[i]; if (!b) continue;
-    const vr = rectOf($('view' + i)); if (vr.w < 2) continue;
+    const vr = rectOf($('view')); if (vr.w < 2) continue;
     const c = cams[i], bob = b.mv && !b.air && !reduce ? Math.sin(now / 95) * .03 : 0;
     c.position.set(b.x, b.y + heightOf(b) - .12 + bob, b.z);
     c.rotation.set(b.pitch || 0, b.yaw, 0);
     c.aspect = vr.w / vr.h; c.updateProjectionMatrix();
-    handViews[i].position.y = -.12 + bob * .5;
+    handViews[i].g.position.y = -.03 + bob * .5;
     renderer.setViewport(vr.x, vr.y, vr.w, vr.h); renderer.setScissor(vr.x, vr.y, vr.w, vr.h);
     renderer.render(scene, c);
     markSeen(i, b); drawMap(i, b, shownP[1 - i]);
@@ -1112,14 +1180,14 @@ try {
   buildTextures();
   buildLevel(0);
   renderLevels();
-  $('localBtn').disabled = false; $('lobbyErr').textContent = '';
+  $('lobbyErr').textContent = '';
   $('stage').textContent = 'ステージ 1'; { const sm = document.createElement('small'); sm.textContent = M.LEVELS[0].name; $('stage').append(sm); }
   initOnline();
   keysHelp();
   // 動作確認用（物理を決まった入力で進める）
   window.__futari = {
     bodies, M, get snap() { return snap; }, get level() { return level; },
-    sim(i, inp, secs) { const b = bodies[i], h = 1 / 120; const q = Object.assign({ fwd: 0, strafe: 0, turn: 0, jump: false, crouch: false }, inp); for (let k = 0; k < secs / h; k++) { testOff += h * 1000; stepBody(level.L, b, i, mode === 'local' ? bodies[1 - i] : shownP[1 - i], q, h); q.jump = false; } syncOut(performance.now() + 1000); return { x: b.x, y: b.y, z: b.z, ground: b.ground, plat: b.plat }; },
+    sim(i, inp, secs) { const b = bodies[i], h = 1 / 120; const q = Object.assign({ fwd: 0, strafe: 0, turn: 0, jump: false, crouch: false }, inp); for (let k = 0; k < secs / h; k++) { testOff += h * 1000; stepBody(level.L, b, i, shownP[1 - i], q, h); q.jump = false; } syncOut(performance.now() + 1000); return { x: b.x, y: b.y, z: b.z, ground: b.ground, plat: b.plat }; },
     tp(i, tx, tz, yaw, cr) { const b = bodies[i]; Object.assign(b, { x: (tx + .5) * T, z: (tz + .5) * T, y: (t => isFinite(t) ? Math.max(0, t) : 0)(M.tileTop(level.L, wstate, [], i, tx, tz)), vy: 0, ground: true, yaw: yaw ?? b.yaw, cr: cr ? 1 : 0 }); b.safe = { x: b.x, y: b.y, z: b.z }; },
     wt: () => worldTime(),
   };
